@@ -1,4 +1,5 @@
 import { tokenizeDescription } from '@/lib/bulk-import/categorizer'
+import type { UnlinkedCategoryItem } from '@/lib/category-constants'
 
 export type CategoryHealthInputCategory = {
   id: string
@@ -66,6 +67,7 @@ export type CategoryHealthIssue =
 export type CategoryHealthReport = {
   issues: CategoryHealthIssue[]
   suggestedUnlinkedTargets: Record<string, string>
+  unlinkedCategories: UnlinkedCategoryItem[]
   totalTransactions: number
 }
 
@@ -281,9 +283,14 @@ export function analyzeCategoryHealth(
   }
   issues.sort((x, y) => severityOrder[x.severity] - severityOrder[y.severity])
 
+  const unlinkedCategories: UnlinkedCategoryItem[] = Array.from(unlinkedCounts.entries())
+    .map(([raw_name, count]) => ({ raw_name, count }))
+    .sort((a, b) => b.count - a.count || a.raw_name.localeCompare(b.raw_name))
+
   return {
     issues,
     suggestedUnlinkedTargets,
+    unlinkedCategories,
     totalTransactions: relevantTxs.length,
   }
 }

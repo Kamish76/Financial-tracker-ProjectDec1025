@@ -514,7 +514,12 @@ export async function getOrganizationCategoryHealth(
   if (catErr || txErr) {
     if (catErr) console.error('[getOrganizationCategoryHealth] Categories error:', catErr.message)
     if (txErr) console.error('[getOrganizationCategoryHealth] Transactions error:', txErr.message)
-    return { issues: [], suggestedUnlinkedTargets: {}, totalTransactions: 0 }
+    return {
+      issues: [],
+      suggestedUnlinkedTargets: {},
+      unlinkedCategories: [],
+      totalTransactions: 0,
+    }
   }
 
   const mappedCats: CategoryHealthInputCategory[] = (catRows || []).map((row) => ({

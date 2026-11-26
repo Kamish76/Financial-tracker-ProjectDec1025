@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useCallback, useTransition } from 'react'
+import Link from 'next/link'
 import {
   Dialog,
   DialogContent,
@@ -27,13 +28,12 @@ import {
 import {
   getOrganizationCategoriesByType,
   getOrganizationCategoryHealth,
-  getUnlinkedTransactionCategories,
   addOrganizationCategory,
   updateOrganizationCategory,
   deleteOrganizationCategory,
   mergeOrganizationCategories,
 } from '@/lib/categories'
-import { type CategoryItem, type UnlinkedCategoryItem } from '@/lib/category-constants'
+import { type CategoryItem } from '@/lib/category-constants'
 import { type CategoryHealthReport } from '@/lib/category-health'
 
 type ManageCategoriesDialogProps = {
@@ -52,8 +52,8 @@ export function ManageCategoriesDialog({
   const [activeTab, setActiveTab] = useState<'income' | 'expense' | 'cleanup'>('income')
   const [incomeCategories, setIncomeCategories] = useState<CategoryItem[]>([])
   const [expenseCategories, setExpenseCategories] = useState<CategoryItem[]>([])
-  const [unlinkedCategories, setUnlinkedCategories] = useState<UnlinkedCategoryItem[]>([])
   const [healthReport, setHealthReport] = useState<CategoryHealthReport | null>(null)
+  const [isHealthLoading, setIsHealthLoading] = useState(false)
   const [lowUsageTargets, setLowUsageTargets] = useState<Record<string, string>>({})
   const [newCategoryName, setNewCategoryName] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -73,28 +73,57 @@ export function ManageCategoriesDialog({
     return () => clearTimeout(timer)
   }, [error])
 
+  const pruneTargetMap = (
+    prev: Record<string, string>,
+    validIds: Set<string>
+  ): Record<string, string> => {
+    const next: Record<string, string> = {}
+    for (const [k, id] of Object.entries(prev)) {
+      if (validIds.has(id)) next[k] = id
+    }
+    return next
+  }
+
+  const loadHealth = useCallback(
+    async (validIdsOverride?: Set<string>) => {
+      setIsHealthLoading(true)
+      try {
+        const health = await getOrganizationCategoryHealth(organizationId)
+        setHealthReport(health)
+        setUnifyTargets((prev) => {
+          const cleaned = validIdsOverride ? pruneTargetMap(prev, validIdsOverride) : prev
+          return { ...health.suggestedUnlinkedTargets, ...cleaned }
+        })
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Failed to analyze category health.')
+      } finally {
+        setIsHealthLoading(false)
+      }
+    },
+    [organizationId]
+  )
+
   const loadCategories = useCallback(async () => {
     setIsLoading(true)
     setError(null)
     try {
-      const [res, unlinked, health] = await Promise.all([
-        getOrganizationCategoriesByType(organizationId),
-        getUnlinkedTransactionCategories(organizationId),
-        getOrganizationCategoryHealth(organizationId),
-      ])
+      const res = await getOrganizationCategoriesByType(organizationId)
       setIncomeCategories(res.income)
       setExpenseCategories(res.expense)
-      setUnlinkedCategories(unlinked)
-      setHealthReport(health)
-      if (health.suggestedUnlinkedTargets) {
-        setUnifyTargets((prev) => ({ ...health.suggestedUnlinkedTargets, ...prev }))
+
+      const validIds = new Set([...res.income, ...res.expense].map((c) => c.id))
+      setUnifyTargets((prev) => pruneTargetMap(prev, validIds))
+      setLowUsageTargets((prev) => pruneTargetMap(prev, validIds))
+
+      if (activeTab === 'cleanup') {
+        await loadHealth(validIds)
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load categories.')
     } finally {
       setIsLoading(false)
     }
-  }, [organizationId])
+  }, [organizationId, activeTab, loadHealth])
 
   useEffect(() => {
     if (open && organizationId) {
@@ -235,8 +264,10 @@ export function ManageCategoriesDialog({
 
   const allCategories = [...incomeCategories, ...expenseCategories]
   const currentList = activeTab === 'income' ? incomeCategories : expenseCategories
+  const unlinkedCategories = healthReport?.unlinkedCategories || []
   const healthIssues = (healthReport?.issues || []).filter((i) => i.kind !== 'unlinked_duplicate')
-  const cleanupBadgeCount = unlinkedCategories.length + healthIssues.length
+  const actionableHealthCount = healthIssues.filter((i) => i.kind !== 'mixed_type').length
+  const cleanupBadgeCount = unlinkedCategories.length + actionableHealthCount
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -302,7 +333,7 @@ export function ManageCategoriesDialog({
             }`}
           >
             <GitMerge className="h-3.5 w-3.5" />
-            <span>Cleanup ({cleanupBadgeCount})</span>
+            <span>{healthReport ? `Cleanup (${cleanupBadgeCount})` : 'Cleanup'}</span>
           </button>
         </div>
 
@@ -315,10 +346,10 @@ export function ManageCategoriesDialog({
 
         {/* Categories / Cleanup List */}
         <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1 my-2">
-          {isLoading ? (
+          {isLoading || (activeTab === 'cleanup' && isHealthLoading && !healthReport) ? (
             <div className="flex items-center justify-center py-10 text-muted-foreground gap-2 text-sm">
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Loading categories...</span>
+              <span>{activeTab === 'cleanup' ? 'Analyzing categories...' : 'Loading categories...'}</span>
             </div>
           ) : activeTab === 'cleanup' ? (
             unlinkedCategories.length === 0 && healthIssues.length === 0 ? (
@@ -458,10 +489,25 @@ export function ManageCategoriesDialog({
                         return (
                           <div
                             key={`mixed-${issue.categoryId}-${idx}`}
-                            className="px-3.5 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5"
+                            className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5"
                           >
-                            <p className="text-sm font-medium">{issue.categoryName} (Mixed)</p>
-                            <p className="text-xs text-muted-foreground">{issue.reason}</p>
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium">{issue.categoryName} (Mixed)</p>
+                              <p className="text-xs text-muted-foreground">{issue.reason}</p>
+                            </div>
+                            <Button
+                              asChild
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-2.5 text-xs shrink-0"
+                            >
+                              <Link
+                                href={`/organizations/${organizationId}/records`}
+                                onClick={() => onOpenChange(false)}
+                              >
+                                View in Records
+                              </Link>
+                            </Button>
                           </div>
                         )
                       }

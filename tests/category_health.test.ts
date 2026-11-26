@@ -55,6 +55,10 @@ describe('analyzeCategoryHealth', () => {
 
     expect(report.suggestedUnlinkedTargets['Material']).toBe('cat-mat')
     expect(report.suggestedUnlinkedTargets['Capital']).toBeUndefined()
+    expect(report.unlinkedCategories).toEqual([
+      { raw_name: 'Capital', count: 1 },
+      { raw_name: 'Material', count: 1 },
+    ])
 
     const kinds = report.issues.map((i) => i.kind)
     expect(kinds).toContain('unlinked_duplicate')
