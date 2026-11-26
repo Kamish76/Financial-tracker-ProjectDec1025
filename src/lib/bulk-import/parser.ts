@@ -55,7 +55,9 @@ const SHOPEE_NOISE_PREFIX =
 const SUMMARY_TOTAL_RE =
   /^(order\s*total|total\s*payment|bill\s*total|grand\s*total|amount\s*due|total\s*amount|total\s*bill|merchandise\s*subtotal|subtotal)\b/i
 
-const STRONG_TOTAL_RE = /^(order\s*total|total\s*payment|bill\s*total|grand\s*total|amount\s*due|total\s*bill)\b/i
+const BILL_TOTAL_RE = /^(bill\s*total|grand\s*total|amount\s*due|total\s*bill)\b/i
+const ORDER_TOTAL_RE = /^(order\s*total|total\s*payment|total\s*amount)\b/i
+const SUBTOTAL_RE = /^(merchandise\s*subtotal|subtotal)\b/i
 
 const CURRENCY_TOKEN_RE = /(?:₱|php|ph[p\s]|(?<![a-z])[prfb](?=\s?\d{1,3}(?:,\d{3})*\.\d{2}\b)|(?<![a-z])p(?=\s?\d))/i
 
@@ -222,6 +224,7 @@ function extractInlinePrice(line: string): {
   amount: number
   quantity?: number
   confidence: 'high' | 'medium'
+  weakTrailingNumber?: boolean
 } | null {
   // 1. Quantity x Item @ UnitPrice OR Item x2 @ 120
   const qtyAtFront = line.match(
@@ -294,6 +297,7 @@ function extractInlinePrice(line: string): {
         description: desc,
         amount: numVal,
         confidence: hasDelimiter || looksLikeMoney ? 'high' : 'medium',
+        weakTrailingNumber: !hasDelimiter && !looksLikeMoney,
       }
     }
   }
@@ -418,6 +422,17 @@ function tryParseDelimitedTable(lines: string[]): ParseBillResult | null {
   }
 }
 
+function hasUpcomingStandalonePrice(lines: string[], startIndex: number): boolean {
+  const limit = Math.min(lines.length - 1, startIndex + 3)
+  for (let j = startIndex + 1; j <= limit; j++) {
+    const candidate = stripBulletPrefix(lines[j])
+    if (!candidate || isStandaloneNoiseLine(candidate)) continue
+    if (parseQuantityOnlyLine(candidate) !== null) continue
+    return parseStandalonePriceLine(candidate) !== null
+  }
+  return false
+}
+
 export function parseBulkBillText(rawText: string): ParseBillResult {
   if (!rawText || !rawText.trim()) {
     return { items: [], detectedTotal: null, skippedLines: [], warnings: [] }
@@ -441,8 +456,10 @@ export function parseBulkBillText(rawText: string): ParseBillResult {
   const items: ParsedLineItem[] = []
   const skippedLines: string[] = []
   const warnings: string[] = []
-  let detectedTotal: number | null = null
-  let hasStrongTotal = false
+  let billTotal: number | null = null
+  let orderTotalSum = 0
+  let orderTotalCount = 0
+  let subtotalFallback: number | null = null
   let currentBlockDate: string | null = null
 
   let pendingTitle: { text: string; raw: string; date: string | null } | null = null
@@ -489,10 +506,13 @@ export function parseBulkBillText(rawText: string): ParseBillResult {
       if (totalMatch) {
         const val = parseNumericToken(totalMatch[1])
         if (val !== null) {
-          const isStrong = STRONG_TOTAL_RE.test(stripped)
-          if (isStrong || !hasStrongTotal) {
-            detectedTotal = val
-            if (isStrong) hasStrongTotal = true
+          if (BILL_TOTAL_RE.test(stripped)) {
+            billTotal = val
+          } else if (ORDER_TOTAL_RE.test(stripped)) {
+            orderTotalSum = roundMoney(orderTotalSum + val)
+            orderTotalCount += 1
+          } else if (SUBTOTAL_RE.test(stripped)) {
+            subtotalFallback = val
           }
           flushPendingAsSkipped()
           continue
@@ -546,7 +566,7 @@ export function parseBulkBillText(rawText: string): ParseBillResult {
 
     // Single-line item + price
     const inline = extractInlinePrice(workingLine)
-    if (inline) {
+    if (inline && !(inline.weakTrailingNumber && hasUpcomingStandalonePrice(lines, i))) {
       flushPendingAsSkipped()
       items.push({
         id: makeId(items.length),
@@ -575,6 +595,9 @@ export function parseBulkBillText(rawText: string): ParseBillResult {
   }
 
   flushPendingAsSkipped()
+
+  const detectedTotal =
+    billTotal !== null ? billTotal : orderTotalCount > 0 ? orderTotalSum : subtotalFallback
 
   return {
     items,

@@ -9,6 +9,16 @@ export type HistorySample = {
   description: string
   category: string
   type?: string
+  tokens?: string[]
+}
+
+export function prepareHistorySamples(
+  samples: HistorySample[]
+): Array<HistorySample & { tokens: string[] }> {
+  return samples.map((s) => ({
+    ...s,
+    tokens: s.tokens ?? tokenizeDescription(s.description),
+  }))
 }
 
 export type CategorySuggestion = {
@@ -215,7 +225,7 @@ export function suggestCategory(
       const sampleIsIncome = sample.type === 'income'
       if ((txKind === 'income') !== sampleIsIncome) continue
 
-      const sampleTokens = tokenizeDescription(sample.description)
+      const sampleTokens = sample.tokens ?? tokenizeDescription(sample.description)
       if (sampleTokens.length === 0) continue
 
       const shared = sampleTokens.filter((t) => descSet.has(t))
