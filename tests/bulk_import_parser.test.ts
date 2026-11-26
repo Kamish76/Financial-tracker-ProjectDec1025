@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { parseBulkBillText } from '@/lib/bulk-import/parser'
-import { suggestCategory, tokenizeDescription } from '@/lib/bulk-import/categorizer'
+import {
+  prepareHistorySamples,
+  suggestCategory,
+  tokenizeDescription,
+} from '@/lib/bulk-import/categorizer'
 
 describe('parseBulkBillText', () => {
   it('parses Shopee multi-line blocks, strips UI noise, propagates dates, and extracts Order Total', () => {
@@ -75,6 +79,35 @@ describe('parseBulkBillText', () => {
     expect(res.items).toHaveLength(0)
     expect(res.detectedTotal).toBeNull()
   })
+
+  it('does not steal trailing model numbers when the price is on the next line', () => {
+    const raw = `
+      HP DeskJet 2320
+      ₱3,499.00
+      iPhone 15
+      x2
+      ₱45,000.00
+    `
+    const res = parseBulkBillText(raw)
+    expect(res.items).toHaveLength(2)
+    expect(res.items[0]).toMatchObject({ description: 'HP DeskJet 2320', amount: 3499 })
+    expect(res.items[1]).toMatchObject({ description: 'iPhone 15', amount: 45000, quantity: 2 })
+  })
+
+  it('sums repeated Order Total lines across multiple orders unless Grand/Bill Total is present', () => {
+    const multiOrder = `
+      Item A - 250
+      Order Total: ₱250.00
+      Item B - 380
+      Order Total: ₱380.00
+      Item C - 120
+      Order Total: ₱120.00
+    `
+    expect(parseBulkBillText(multiOrder).detectedTotal).toBe(750)
+
+    const withGrandTotal = `${multiOrder}\nGrand Total: ₱700.00`
+    expect(parseBulkBillText(withGrandTotal).detectedTotal).toBe(700)
+  })
 })
 
 describe('suggestCategory', () => {
@@ -105,12 +138,13 @@ describe('suggestCategory', () => {
       'roll',
     ])
 
+    const prepared = prepareHistorySamples([
+      { description: 'A6 Thermal Waybill Paper', category: 'Packaging', type: 'expense_business' },
+    ])
     const suggestion = suggestCategory('500pcs Thermal Waybill Roll', {
       orgCategories,
       savedRules: [],
-      historySamples: [
-        { description: 'A6 Thermal Waybill Paper', category: 'Packaging', type: 'expense_business' },
-      ],
+      historySamples: prepared,
       txKind: 'expense',
     })
 
