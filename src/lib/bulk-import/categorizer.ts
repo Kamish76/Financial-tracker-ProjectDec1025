@@ -332,12 +332,16 @@ export function suggestCategory(
       }
     }
 
-    // Direct category name stem match (e.g. "refilament" contains "filament" -> Filament)
+    // Direct category name stem match (exact for len >= 3, substring for len >= 5)
     for (const orgCat of orgCategories) {
       const catTokens = tokenizeDescription(orgCat)
       for (const ct of catTokens) {
-        if (ct.length < 5) continue
-        if (descTokens.some((dt) => dt === ct || (dt.length >= 6 && dt.includes(ct)))) {
+        if (ct.length < 3) continue
+        if (
+          descTokens.some(
+            (dt) => dt === ct || (ct.length >= 5 && dt.length >= 6 && dt.includes(ct))
+          )
+        ) {
           addScore(orgCat, 0.75, ct)
           break
         }

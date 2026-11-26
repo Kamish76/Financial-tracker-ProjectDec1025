@@ -213,6 +213,24 @@ describe('suggestCategory', () => {
     })
     expect(battery.category).toBe('Equipment')
     expect(battery.source).toBe('builtin')
+
+    const shortFood = suggestCategory('Grab Food Lunch', {
+      orgCategories: ['Food', 'Gas', 'Rent'],
+      savedRules: [],
+      historySamples: [],
+      txKind: 'expense',
+    })
+    expect(shortFood.category).toBe('Food')
+    expect(shortFood.source).toBe('history')
+
+    const shortGas = suggestCategory('Petron Gas', {
+      orgCategories: ['Food', 'Gas', 'Rent'],
+      savedRules: [],
+      historySamples: [],
+      txKind: 'expense',
+    })
+    expect(shortGas.category).toBe('Gas')
+    expect(shortGas.source).toBe('history')
   })
 })
 

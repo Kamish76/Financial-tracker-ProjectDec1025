@@ -5,28 +5,20 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft,
-  BookmarkPlus,
   CheckCircle2,
-  ClipboardPaste,
-  ImagePlus,
   Loader2,
-  Plus,
-  RefreshCw,
   Scissors,
   Sparkles,
   Tag,
-  Trash2,
   AlertTriangle,
   Wallet,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Select,
   SelectContent,
@@ -46,8 +38,13 @@ import {
   suggestCategory,
   tokenizeDescription,
   type CategoryRule,
-  type CategorySuggestion,
 } from '@/lib/bulk-import/categorizer'
+import {
+  extractClipboardImageFiles,
+  extractTextFromImages,
+  type OcrProgress,
+} from '@/lib/bulk-import/ocr'
+import { normalizeForOverlapCheck } from '@/lib/bulk-import/ocr-layout'
 import { getOrganizationCategoriesByType } from '@/lib/categories'
 import {
   DEFAULT_EXPENSE_CATEGORIES,
@@ -55,34 +52,15 @@ import {
 } from '@/lib/category-constants'
 import { ManageCategoriesDialog } from '../settings/manage-categories-dialog'
 import {
-  extractClipboardImageFiles,
-  extractTextFromImages,
-  type OcrProgress,
-} from '@/lib/bulk-import/ocr'
-import { normalizeForOverlapCheck } from '@/lib/bulk-import/ocr-layout'
-import {
   commitBulkTransactions,
   saveCategoryKeywordRule,
   type BulkCommitItemInput,
   type BulkImportContext,
   type BulkImportTxType,
 } from './actions'
+import { BillInputCard } from './bill-input-card'
+import { StagingTable, type StagedRow } from './staging-table'
 import { RulesDialog } from './rules-dialog'
-
-type StagedRow = {
-  id: string
-  included: boolean
-  description: string
-  amount: string
-  occurredDate: string
-  txType: BulkImportTxType
-  category: string
-  suggestionSource: CategorySuggestion['source'] | 'manual'
-  matchedOn?: string
-  isAdjustment?: boolean
-  possibleDuplicate?: boolean
-  mirrorWalletAccountId: string
-}
 
 type SavedRule = CategoryRule & { id: string }
 
@@ -256,7 +234,10 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     const result = parseBulkBillText(textToParse)
     setParseWarnings(result.warnings)
 
-    if (result.detectedTotal !== null && ((mode === 'replace' && !splitTx) || !expectedTotalInput.trim())) {
+    if (
+      result.detectedTotal !== null &&
+      ((mode === 'replace' && !splitTx) || !expectedTotalInput.trim())
+    ) {
       setExpectedTotalInput(String(result.detectedTotal))
     }
 
@@ -382,7 +363,9 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       setActiveInputTab('ocr')
       await handleOcrFiles(imageFiles)
     } catch {
-      setError('Clipboard read was blocked by the browser. Press Cmd+V / Ctrl+V anywhere on this page to paste.')
+      setError(
+        'Clipboard read was blocked by the browser. Press Cmd+V / Ctrl+V anywhere on this page to paste.'
+      )
     }
   }
 
@@ -488,7 +471,8 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     const nextRules = [
       saved,
       ...savedRules.filter(
-        (r) => !(r.keyword === saved.keyword && (r.tx_type || 'expense') === (saved.tx_type || 'expense'))
+        (r) =>
+          !(r.keyword === saved.keyword && (r.tx_type || 'expense') === (saved.tx_type || 'expense'))
       ),
     ]
     setRuleEditorRowId(null)
@@ -525,8 +509,6 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       (r) => r.txType !== 'expense_personal' && Boolean(r.mirrorWalletAccountId)
     ).length
   }, [canUseWalletMirror, selectedRows])
-
-  const allSelected = rows.length > 0 && rows.every((r) => r.included)
 
   const addBlankRow = (preset?: { description: string; amount: string; category?: string }) => {
     setRows((prev) => [
@@ -619,6 +601,56 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     })
   }
 
+  const handleCategoriesRefreshed = () => {
+    void getOrganizationCategoriesByType(organizationId).then((res) => {
+      const inc = res.income.map((c) => c.display_name || c.normalized_name)
+      const exp = res.expense.map((c) => c.display_name || c.normalized_name)
+      const nextCategories = {
+        income: inc.length > 0 ? inc : DEFAULT_INCOME_CATEGORIES,
+        expense: exp.length > 0 ? exp : DEFAULT_EXPENSE_CATEGORIES,
+      }
+      setCategories(nextCategories)
+
+      const nextExpIndex = buildHistoryAffinityIndex(
+        preparedHistory,
+        nextCategories.expense,
+        'expense'
+      )
+      const nextIncIndex = buildHistoryAffinityIndex(
+        preparedHistory,
+        nextCategories.income,
+        'income'
+      )
+
+      setRows((prev) =>
+        prev.map((row) => {
+          const kind = row.txType === 'income' ? 'income' : 'expense'
+          const targetList = kind === 'income' ? nextCategories.income : nextCategories.expense
+          const existingMatch = targetList.find(
+            (c) => c.trim().toLowerCase() === row.category.trim().toLowerCase()
+          )
+          if (existingMatch) {
+            return existingMatch === row.category ? row : { ...row, category: existingMatch }
+          }
+
+          const suggestion = suggestCategory(row.description, {
+            orgCategories: targetList,
+            savedRules,
+            historySamples: preparedHistory,
+            affinityIndex: kind === 'income' ? nextIncIndex : nextExpIndex,
+            txKind: kind,
+          })
+          return {
+            ...row,
+            category: suggestion.category,
+            suggestionSource: suggestion.source,
+            matchedOn: suggestion.matchedOn,
+          }
+        })
+      )
+    })
+  }
+
   return (
     <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6 pb-28">
       {/* Header */}
@@ -680,8 +712,11 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                 <Badge variant="secondary">{formatCurrency(splitTx.amount, currency)}</Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Original: <span className="font-medium text-foreground">{splitTx.description || 'No description'}</span> ·{' '}
-                <span suppressHydrationWarning>{formatLocalDateInput(splitTx.occurred_at)}</span>
+                Original:{' '}
+                <span className="font-medium text-foreground">
+                  {splitTx.description || 'No description'}
+                </span>{' '}
+                · <span suppressHydrationWarning>{formatLocalDateInput(splitTx.occurred_at)}</span>
                 {splitTx.hasMirroredTransfer && ' · Linked wallet mirror will be replaced if confirmed'}
               </p>
             </div>
@@ -706,9 +741,11 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
               <CheckCircle2 className="h-5 w-5 shrink-0" />
               <div className="text-sm">
                 <span className="font-semibold">
-                  Added {successInfo.insertedCount} transaction{successInfo.insertedCount === 1 ? '' : 's'}!
+                  Added {successInfo.insertedCount} transaction
+                  {successInfo.insertedCount === 1 ? '' : 's'}!
                 </span>
-                {successInfo.mirroredCount > 0 && ` (${successInfo.mirroredCount} mirrored to Personal Wallet)`}
+                {successInfo.mirroredCount > 0 &&
+                  ` (${successInfo.mirroredCount} mirrored to Personal Wallet)`}
                 {successInfo.replacedOriginal && ' Original lump-sum transaction was replaced.'}
               </div>
             </div>
@@ -735,213 +772,33 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         </div>
       )}
 
-      {/* Input Card */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg">1. Import Bill or Purchase List</CardTitle>
-          <CardDescription>
-            Nothing is saved yet — parsing only populates the review table below.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <Tabs
-            value={activeInputTab}
-            onValueChange={(v) => setActiveInputTab(v as 'text' | 'ocr')}
-          >
-            <TabsList>
-              <TabsTrigger value="text" className="gap-1.5">
-                <ClipboardPaste className="h-4 w-4" />
-                Paste Text / List
-              </TabsTrigger>
-              <TabsTrigger value="ocr" className="gap-1.5">
-                <ImagePlus className="h-4 w-4" />
-                Screenshots (Free OCR)
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="text" className="space-y-3 pt-3">
-              <Textarea
-                rows={7}
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-                placeholder={`Paste Shopee / SPayLater orders, notes, or spreadsheet rows. Examples:\n12 Nov 2026\nA6 Thermal Waybill Stickers 500pcs - ₱245.00\n2x Bubble Wrap Roll @ 180\nPacking Tape 6pcs ₱150.00\nOrder Total: ₱755.00`}
-                className="font-mono text-xs sm:text-sm"
-              />
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                <div className="w-full sm:w-56">
-                  <Label htmlFor="expected-total" className="text-xs text-muted-foreground">
-                    Expected Bill Total (optional check)
-                  </Label>
-                  <Input
-                    id="expected-total"
-                    type="number"
-                    step="0.01"
-                    value={expectedTotalInput}
-                    onChange={(e) => setExpectedTotalInput(e.target.value)}
-                    placeholder="e.g. 1450.00"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {rawText && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setRawText('')
-                        setOcrScreenshotCount(0)
-                      }}
-                    >
-                      Clear
-                    </Button>
-                  )}
-                  {rows.length > 0 && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => runParse(rawText, 'append')}
-                      disabled={!rawText.trim()}
-                    >
-                      Parse & Append
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    onClick={() => runParse(rawText, 'replace')}
-                    disabled={!rawText.trim()}
-                  >
-                    {rows.length > 0 ? 'Parse & Replace List' : 'Parse Items'}
-                  </Button>
-                </div>
-              </div>
-            </TabsContent>
-
-            <TabsContent value="ocr" className="space-y-3 pt-3">
-              <label className="flex flex-col items-center justify-center border-2 border-dashed border-border rounded-xl p-6 text-center cursor-pointer hover:bg-muted/40 transition-colors">
-                <ImagePlus className="h-8 w-8 text-muted-foreground mb-2" />
-                <span className="text-sm font-medium text-foreground">
-                  {isOcrRunning
-                    ? 'Reading screenshots locally in your browser...'
-                    : 'Click to select screenshots, or press Cmd+V / Ctrl+V anywhere to paste'}
-                </span>
-                <span className="text-xs text-muted-foreground mt-1">
-                  100% local via Tesseract.js — no images leave your device, no AI API cost.
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  disabled={isOcrRunning}
-                  onChange={(e) => {
-                    handleOcrFiles(e.target.files)
-                    e.target.value = ''
-                  }}
-                  className="hidden"
-                />
-              </label>
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                {ocrScreenshotCount > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    <strong>{ocrScreenshotCount}</strong> screenshot
-                    {ocrScreenshotCount === 1 ? '' : 's'} scanned — scroll down in Shopee and press{' '}
-                    <kbd className="px-1 py-0.5 rounded bg-muted border border-border text-[11px]">
-                      Cmd+V
-                    </kbd>{' '}
-                    /{' '}
-                    <kbd className="px-1 py-0.5 rounded bg-muted border border-border text-[11px]">
-                      Ctrl+V
-                    </kbd>{' '}
-                    to append the next part (overlapping items are auto-unchecked).
-                  </p>
-                ) : (
-                  <span />
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={isOcrRunning}
-                  onClick={handleClipboardButtonClick}
-                  className="gap-1.5 shrink-0 self-end sm:self-auto"
-                >
-                  <ClipboardPaste className="h-3.5 w-3.5" />
-                  Paste Screenshot from Clipboard
-                </Button>
-              </div>
-
-              {isOcrRunning && ocrProgress && (
-                <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Image {ocrProgress.fileIndex + 1} of {ocrProgress.totalFiles}:{' '}
-                      {ocrProgress.fileName}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {ocrProgress.status} ({ocrProgress.progress}%)
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full bg-primary transition-all"
-                      style={{ width: `${ocrProgress.progress}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {rawText && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setShowRawOcr((v) => !v)}
-                      className="text-xs font-medium text-primary hover:underline"
-                    >
-                      {showRawOcr ? 'Hide extracted OCR text' : 'Inspect / edit extracted OCR text'}
-                    </button>
-                    {showRawOcr && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => runParse(rawText, 'replace')}
-                      >
-                        <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-                        Re-parse Text
-                      </Button>
-                    )}
-                  </div>
-                  {showRawOcr && (
-                    <Textarea
-                      rows={5}
-                      value={rawText}
-                      onChange={(e) => setRawText(e.target.value)}
-                      className="font-mono text-xs"
-                    />
-                  )}
-                </div>
-              )}
-            </TabsContent>
-          </Tabs>
-
-          {parseWarnings.length > 0 && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 p-3 space-y-1">
-              {parseWarnings.map((w, idx) => (
-                <p key={idx} className="text-xs text-amber-800 dark:text-amber-300">
-                  • {w}
-                </p>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <BillInputCard
+        activeInputTab={activeInputTab}
+        onTabChange={setActiveInputTab}
+        rawText={rawText}
+        onRawTextChange={setRawText}
+        expectedTotalInput={expectedTotalInput}
+        onExpectedTotalChange={setExpectedTotalInput}
+        hasRows={rows.length > 0}
+        onClear={() => {
+          setRawText('')
+          setOcrScreenshotCount(0)
+        }}
+        onParse={(mode) => runParse(rawText, mode)}
+        onOcrFiles={(files) => void handleOcrFiles(files)}
+        onClipboardButtonClick={() => void handleClipboardButtonClick()}
+        isOcrRunning={isOcrRunning}
+        ocrProgress={ocrProgress}
+        ocrScreenshotCount={ocrScreenshotCount}
+        showRawOcr={showRawOcr}
+        onToggleRawOcr={() => setShowRawOcr((v) => !v)}
+        parseWarnings={parseWarnings}
+      />
 
       {/* Batch Defaults & Wallet Mirror */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-lg">2. Defaults & Optional Wallet Mirror</CardTitle>
+          <CardTitle className="text-lg">2. Defaults &amp; Optional Wallet Mirror</CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="space-y-1.5">
@@ -1075,17 +932,24 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span>
                 Selected Total:{' '}
-                <strong className="font-semibold">{formatCurrency(selectedTotal, currency)}</strong>
+                <strong className="font-semibold">
+                  {formatCurrency(selectedTotal, currency)}
+                </strong>
               </span>
               <span className="text-muted-foreground">vs</span>
               <span>
                 Expected Bill:{' '}
-                <strong className="font-semibold">{formatCurrency(expectedTotal, currency)}</strong>
+                <strong className="font-semibold">
+                  {formatCurrency(expectedTotal, currency)}
+                </strong>
               </span>
               {reconciliationDiff !== null && Math.abs(reconciliationDiff) < 0.01 ? (
                 <Badge className="bg-emerald-600 text-white">Exact Match</Badge>
               ) : (
-                <Badge variant="outline" className="border-amber-500 text-amber-700 dark:text-amber-300">
+                <Badge
+                  variant="outline"
+                  className="border-amber-500 text-amber-700 dark:text-amber-300"
+                >
                   Diff: {reconciliationDiff && reconciliationDiff > 0 ? '+' : ''}
                   {formatCurrency(reconciliationDiff ?? 0, currency)}
                 </Badge>
@@ -1116,421 +980,59 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         </Card>
       )}
 
-      {/* Staging Review Table */}
-      <Card>
-        <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <CardTitle className="text-lg">
-              3. Review & Edit ({rows.length} {rows.length === 1 ? 'item' : 'items'})
-            </CardTitle>
-            <CardDescription>
-              Uncheck personal items or adjust prices/categories before confirming.
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => addBlankRow()}>
-              <Plus className="h-4 w-4 mr-1" />
-              Add Row
-            </Button>
-            {rows.some((r) => !r.included) && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setRows((prev) => prev.filter((r) => r.included))}
-              >
-                Remove Unchecked
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-3">
-          {rows.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-2.5 border border-border text-xs">
-              <span className="font-medium text-muted-foreground mr-1">Bulk assign selected:</span>
-              <Select value={bulkCategory} onValueChange={setBulkCategory}>
-                <SelectTrigger className="h-8 w-44 text-xs">
-                  <SelectValue placeholder="Pick category..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {Array.from(new Set([...categories.expense, ...categories.income])).map((cat) => (
-                    <SelectItem key={cat} value={cat}>
-                      {cat}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="h-8 text-xs"
-                disabled={!bulkCategory}
-                onClick={() =>
-                  setRows((prev) =>
-                    prev.map((r) =>
-                      r.included
-                        ? { ...r, category: bulkCategory, suggestionSource: 'manual' }
-                        : r
-                    )
-                  )
-                }
-              >
-                Set Category
-              </Button>
-
-              <Select
-                value={bulkType}
-                onValueChange={(v) => setBulkType(v as BulkImportTxType)}
-              >
-                <SelectTrigger className="h-8 w-40 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="expense_business">Business Expense</SelectItem>
-                  <SelectItem value="expense_personal">Personal Expense</SelectItem>
-                  <SelectItem value="income">Income</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="h-8 text-xs"
-                onClick={() =>
-                  setRows((prev) =>
-                    prev.map((r) => (r.included ? withUpdatedTxType(r, bulkType) : r))
-                  )
-                }
-              >
-                Set Type
-              </Button>
-
-              {canUseWalletMirror && mirrorContext && (
-                <>
-                  <Select
-                    value={bulkMirrorAccountId || '__none__'}
-                    onValueChange={(v) =>
-                      setBulkMirrorAccountId(v === '__none__' ? '' : v)
-                    }
-                  >
-                    <SelectTrigger className="h-8 w-44 text-xs">
-                      <SelectValue placeholder="Wallet link..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">Org only (Not linked)</SelectItem>
-                      {mirrorContext.accounts.map((acc) => (
-                        <SelectItem key={acc.id} value={acc.id}>
-                          {acc.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    className="h-8 text-xs"
-                    onClick={() =>
-                      setRows((prev) =>
-                        prev.map((r) =>
-                          r.included
-                            ? {
-                                ...r,
-                                mirrorWalletAccountId:
-                                  r.txType === 'expense_personal' ? '' : bulkMirrorAccountId,
-                              }
-                            : r
-                        )
-                      )
-                    }
-                  >
-                    Set Link
-                  </Button>
-                </>
-              )}
-            </div>
-          )}
-
-          {rows.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground border border-dashed border-border rounded-lg">
-              No items staged yet. Paste a list or upload screenshots above, or click <strong>Add Row</strong>.
-            </div>
-          ) : (
-            <div className="border border-border rounded-lg overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border bg-muted/50 text-xs text-muted-foreground uppercase">
-                    <th className="p-2.5 text-center w-10">
-                      <input
-                        type="checkbox"
-                        checked={allSelected}
-                        onChange={(e) =>
-                          setRows((prev) =>
-                            prev.map((r) => ({ ...r, included: e.target.checked }))
-                          )
-                        }
-                        aria-label="Select all rows"
-                        className="h-4 w-4 accent-primary"
-                      />
-                    </th>
-                    <th className="p-2.5 text-left min-w-[210px]">Description</th>
-                    <th className="p-2.5 text-left w-32">Amount</th>
-                    <th className="p-2.5 text-left w-36">Date</th>
-                    <th className="p-2.5 text-left min-w-[190px]">Category</th>
-                    <th className="p-2.5 text-left w-40">Type</th>
-                    {canUseWalletMirror && (
-                      <th className="p-2.5 text-left w-40">Wallet Link</th>
-                    )}
-                    <th className="p-2.5 text-center w-20">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {rows.map((row) => {
-                    const catList =
-                      row.txType === 'income' ? categories.income : categories.expense
-                    const isKnownCategory = catList.some(
-                      (c) => c.toLowerCase() === row.category.trim().toLowerCase()
-                    )
-
-                    return (
-                      <tr
-                        key={row.id}
-                        className={row.included ? 'bg-card' : 'bg-muted/30 opacity-60'}
-                      >
-                        <td className="p-2.5 text-center align-top pt-3.5">
-                          <input
-                            type="checkbox"
-                            checked={row.included}
-                            onChange={(e) => updateRow(row.id, { included: e.target.checked })}
-                            aria-label={`Include ${row.description}`}
-                            className="h-4 w-4 accent-primary"
-                          />
-                        </td>
-
-                        <td className="p-2 align-top space-y-1">
-                          <div className="flex items-center gap-1.5">
-                            <Input
-                              value={row.description}
-                              onChange={(e) => updateRow(row.id, { description: e.target.value })}
-                              placeholder="Item description"
-                              className="h-8 text-xs sm:text-sm"
-                            />
-                            {row.possibleDuplicate && (
-                              <Badge
-                                variant="outline"
-                                className="text-[10px] border-amber-400 text-amber-700 dark:text-amber-300 shrink-0"
-                                title="Matched an item from a previous scrolling screenshot"
-                              >
-                                Duplicate?
-                              </Badge>
-                            )}
-                          </div>
-                          {ruleEditorRowId === row.id && (
-                            <div className="flex items-center gap-1.5 pt-1">
-                              <Input
-                                value={ruleKeywordDraft}
-                                onChange={(e) => setRuleKeywordDraft(e.target.value)}
-                                placeholder="Keyword..."
-                                className="h-7 text-xs flex-1"
-                              />
-                              <Button
-                                type="button"
-                                size="sm"
-                                className="h-7 text-xs px-2"
-                                onClick={() => handleSaveInlineRule(row)}
-                              >
-                                Save Rule
-                              </Button>
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="p-2 align-top">
-                          <Input
-                            type="number"
-                            step="0.01"
-                            value={row.amount}
-                            onChange={(e) => updateRow(row.id, { amount: e.target.value })}
-                            className="h-8 text-xs sm:text-sm text-right font-medium"
-                          />
-                        </td>
-
-                        <td className="p-2 align-top">
-                          <Input
-                            type="date"
-                            value={row.occurredDate}
-                            onChange={(e) => updateRow(row.id, { occurredDate: e.target.value })}
-                            className="h-8 text-xs"
-                          />
-                        </td>
-
-                        <td className="p-2 align-top space-y-1">
-                          <div className="flex items-center gap-1">
-                            <Select
-                              value={
-                                isKnownCategory
-                                  ? catList.find(
-                                      (c) =>
-                                        c.toLowerCase() === row.category.trim().toLowerCase()
-                                    ) || '__custom__'
-                                  : '__custom__'
-                              }
-                              onValueChange={(val) => {
-                                if (val === '__custom__') {
-                                  updateRow(row.id, { category: '', suggestionSource: 'none' })
-                                } else {
-                                  updateRow(row.id, {
-                                    category: val,
-                                    suggestionSource: 'manual',
-                                  })
-                                }
-                              }}
-                            >
-                              <SelectTrigger className="h-8 text-xs">
-                                <SelectValue placeholder="Category" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {catList.map((cat) => (
-                                  <SelectItem key={cat} value={cat}>
-                                    {cat}
-                                  </SelectItem>
-                                ))}
-                                <SelectItem value="__custom__">Custom / Unset</SelectItem>
-                              </SelectContent>
-                            </Select>
-                            {row.suggestionSource === 'rule' && (
-                              <Badge variant="secondary" className="text-[10px] shrink-0">
-                                Rule
-                              </Badge>
-                            )}
-                            {row.suggestionSource === 'history' && (
-                              <Badge variant="outline" className="text-[10px] shrink-0">
-                                History
-                              </Badge>
-                            )}
-                            {row.suggestionSource === 'builtin' && (
-                              <Badge variant="outline" className="text-[10px] shrink-0">
-                                Auto
-                              </Badge>
-                            )}
-                            {!row.category.trim() && (
-                              <Badge
-                                variant="outline"
-                                className="text-[10px] border-amber-400 text-amber-700 dark:text-amber-300 shrink-0"
-                              >
-                                Review
-                              </Badge>
-                            )}
-                          </div>
-                          {(!isKnownCategory || !row.category.trim()) && (
-                            <Input
-                              value={row.category}
-                              onChange={(e) =>
-                                updateRow(row.id, {
-                                  category: e.target.value,
-                                  suggestionSource: e.target.value.trim() ? 'manual' : 'none',
-                                })
-                              }
-                              placeholder="Type custom category..."
-                              className="h-7 text-xs"
-                            />
-                          )}
-                        </td>
-
-                        <td className="p-2 align-top">
-                          <Select
-                            value={row.txType}
-                            onValueChange={(v) =>
-                              setRows((prev) =>
-                                prev.map((item) =>
-                                  item.id === row.id
-                                    ? withUpdatedTxType(item, v as BulkImportTxType)
-                                    : item
-                                )
-                              )
-                            }
-                          >
-                            <SelectTrigger className="h-8 text-xs">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="expense_business">Business Exp</SelectItem>
-                              <SelectItem value="expense_personal">Personal Exp</SelectItem>
-                              <SelectItem value="income">Income</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </td>
-
-                        {canUseWalletMirror && mirrorContext && (
-                          <td className="p-2 align-top">
-                            {row.txType === 'expense_personal' ? (
-                              <span className="inline-flex items-center h-8 px-2 text-xs text-muted-foreground">
-                                Org only
-                              </span>
-                            ) : (
-                              <Select
-                                value={row.mirrorWalletAccountId || '__none__'}
-                                onValueChange={(v) =>
-                                  updateRow(row.id, {
-                                    mirrorWalletAccountId: v === '__none__' ? '' : v,
-                                  })
-                                }
-                              >
-                                <SelectTrigger className="h-8 text-xs">
-                                  <SelectValue placeholder="Not linked" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="__none__">Not linked</SelectItem>
-                                  {mirrorContext.accounts.map((acc) => (
-                                    <SelectItem key={acc.id} value={acc.id}>
-                                      {acc.name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            )}
-                          </td>
-                        )}
-
-                        <td className="p-2 align-top text-center">
-                          <div className="flex items-center justify-center gap-0.5">
-                            {rulesTableAvailable && row.category.trim() && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openInlineRuleEditor(row)}
-                                title="Save keyword rule for this category"
-                                className="h-8 w-8 text-muted-foreground hover:text-primary"
-                              >
-                                <BookmarkPlus className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={() =>
-                                setRows((prev) => prev.filter((item) => item.id !== row.id))
-                              }
-                              title="Remove row"
-                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <StagingTable
+        rows={rows}
+        categories={categories}
+        canUseWalletMirror={canUseWalletMirror}
+        mirrorContext={mirrorContext}
+        rulesTableAvailable={rulesTableAvailable}
+        bulkCategory={bulkCategory}
+        onBulkCategoryChange={setBulkCategory}
+        bulkType={bulkType}
+        onBulkTypeChange={setBulkType}
+        bulkMirrorAccountId={bulkMirrorAccountId}
+        onBulkMirrorAccountChange={setBulkMirrorAccountId}
+        onBulkSetCategory={() =>
+          setRows((prev) =>
+            prev.map((r) =>
+              r.included ? { ...r, category: bulkCategory, suggestionSource: 'manual' } : r
+            )
+          )
+        }
+        onBulkSetType={() =>
+          setRows((prev) => prev.map((r) => (r.included ? withUpdatedTxType(r, bulkType) : r)))
+        }
+        onBulkSetMirror={() =>
+          setRows((prev) =>
+            prev.map((r) =>
+              r.included
+                ? {
+                    ...r,
+                    mirrorWalletAccountId:
+                      r.txType === 'expense_personal' ? '' : bulkMirrorAccountId,
+                  }
+                : r
+            )
+          )
+        }
+        onAddBlankRow={() => addBlankRow()}
+        onRemoveUnchecked={() => setRows((prev) => prev.filter((r) => r.included))}
+        onToggleAll={(checked) =>
+          setRows((prev) => prev.map((r) => ({ ...r, included: checked })))
+        }
+        onUpdateRow={updateRow}
+        onUpdateRowTxType={(id, nextType) =>
+          setRows((prev) =>
+            prev.map((item) => (item.id === id ? withUpdatedTxType(item, nextType) : item))
+          )
+        }
+        onRemoveRow={(id) => setRows((prev) => prev.filter((item) => item.id !== id))}
+        ruleEditorRowId={ruleEditorRowId}
+        ruleKeywordDraft={ruleKeywordDraft}
+        onRuleKeywordDraftChange={setRuleKeywordDraft}
+        onOpenInlineRuleEditor={openInlineRuleEditor}
+        onSaveInlineRule={(row) => void handleSaveInlineRule(row)}
+      />
 
       {/* Sticky Confirm Bar */}
       <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 px-4 py-3">
@@ -1587,16 +1089,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         open={manageCategoriesOpen}
         onOpenChange={setManageCategoriesOpen}
         organizationId={organizationId}
-        onCategoriesChanged={() => {
-          void getOrganizationCategoriesByType(organizationId).then((res) => {
-            const inc = res.income.map((c) => c.display_name || c.normalized_name)
-            const exp = res.expense.map((c) => c.display_name || c.normalized_name)
-            setCategories({
-              income: inc.length > 0 ? inc : DEFAULT_INCOME_CATEGORIES,
-              expense: exp.length > 0 ? exp : DEFAULT_EXPENSE_CATEGORIES,
-            })
-          })
-        }}
+        onCategoriesChanged={handleCategoriesRefreshed}
       />
     </div>
   )
