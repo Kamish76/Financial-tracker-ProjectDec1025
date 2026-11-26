@@ -5,6 +5,7 @@ import {
   suggestCategory,
   tokenizeDescription,
 } from '@/lib/bulk-import/categorizer'
+import { extractClipboardImageFiles } from '@/lib/bulk-import/ocr'
 
 describe('parseBulkBillText', () => {
   it('parses Shopee multi-line blocks, strips UI noise, propagates dates, and extracts Order Total', () => {
@@ -170,5 +171,35 @@ describe('suggestCategory', () => {
       txKind: 'expense',
     })
     expect(unmatched).toEqual({ category: '', source: 'none' })
+  })
+})
+
+describe('extractClipboardImageFiles', () => {
+  it('extracts image files from clipboardData.items while ignoring text items', () => {
+    const imgFile = new File(['img'], 'shot.png', { type: 'image/png' })
+    const clipboardData = {
+      items: [
+        { kind: 'string', type: 'text/plain', getAsFile: () => null },
+        { kind: 'file', type: 'image/png', getAsFile: () => imgFile },
+      ],
+      files: [imgFile],
+    } as unknown as DataTransfer
+
+    const result = extractClipboardImageFiles(clipboardData)
+    expect(result).toHaveLength(1)
+    expect(result[0]).toBe(imgFile)
+  })
+
+  it('falls back to clipboardData.files when items is empty', () => {
+    const imgFile = new File(['img'], 'receipt.jpg', { type: 'image/jpeg' })
+    const pdfFile = new File(['pdf'], 'bill.pdf', { type: 'application/pdf' })
+    const clipboardData = {
+      items: [],
+      files: [pdfFile, imgFile],
+    } as unknown as DataTransfer
+
+    const result = extractClipboardImageFiles(clipboardData)
+    expect(result).toHaveLength(1)
+    expect(result[0]).toBe(imgFile)
   })
 })

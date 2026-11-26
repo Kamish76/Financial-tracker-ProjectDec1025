@@ -8,6 +8,31 @@ export type OcrProgress = {
   progress: number
 }
 
+export function extractClipboardImageFiles(clipboardData: DataTransfer | null): File[] {
+  if (!clipboardData) return []
+
+  const fromItems: File[] = []
+  if (clipboardData.items && clipboardData.items.length > 0) {
+    for (let i = 0; i < clipboardData.items.length; i++) {
+      const item = clipboardData.items[i]
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile()
+        if (file) fromItems.push(file)
+      }
+    }
+  }
+
+  if (fromItems.length > 0) {
+    return fromItems
+  }
+
+  if (clipboardData.files && clipboardData.files.length > 0) {
+    return Array.from(clipboardData.files).filter((f) => f.type.startsWith('image/'))
+  }
+
+  return []
+}
+
 export async function extractTextFromImages(
   files: File[],
   onProgress?: (progress: OcrProgress) => void

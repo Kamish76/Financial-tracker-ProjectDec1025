@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -46,7 +46,11 @@ import {
   type CategoryRule,
   type CategorySuggestion,
 } from '@/lib/bulk-import/categorizer'
-import { extractTextFromImages, type OcrProgress } from '@/lib/bulk-import/ocr'
+import {
+  extractClipboardImageFiles,
+  extractTextFromImages,
+  type OcrProgress,
+} from '@/lib/bulk-import/ocr'
 import {
   commitBulkTransactions,
   saveCategoryKeywordRule,
@@ -203,7 +207,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     setRows((prev) => (mode === 'append' ? [...prev, ...mapped] : mapped))
   }
 
-  const handleOcrFiles = async (files: FileList | null) => {
+  const handleOcrFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return
     const imageFiles = Array.from(files).filter((f) => f.type.startsWith('image/'))
     if (imageFiles.length === 0) {
@@ -238,6 +242,59 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     } finally {
       setIsOcrRunning(false)
       setOcrProgress(null)
+    }
+  }
+
+  const ocrHandlerRef = useRef({ handleOcrFiles, isOcrRunning })
+  useEffect(() => {
+    ocrHandlerRef.current = { handleOcrFiles, isOcrRunning }
+  })
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const images = extractClipboardImageFiles(e.clipboardData)
+      if (images.length === 0) return
+      e.preventDefault()
+      if (ocrHandlerRef.current.isOcrRunning) return
+      setActiveInputTab('ocr')
+      void ocrHandlerRef.current.handleOcrFiles(images)
+    }
+
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [])
+
+  const handleClipboardButtonClick = async () => {
+    setError(null)
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.read) {
+      setError('Clipboard button is not supported in this browser. Press Cmd+V / Ctrl+V instead.')
+      return
+    }
+
+    try {
+      const items = await navigator.clipboard.read()
+      const imageFiles: File[] = []
+      for (const item of items) {
+        const imageType = item.types.find((t) => t.startsWith('image/'))
+        if (!imageType) continue
+        const blob = await item.getType(imageType)
+        const ext = imageType.split('/')[1] || 'png'
+        imageFiles.push(
+          new File([blob], `clipboard-${Date.now()}-${imageFiles.length + 1}.${ext}`, {
+            type: imageType,
+          })
+        )
+      }
+
+      if (imageFiles.length === 0) {
+        setError('No image found in your clipboard. Copy a screenshot first, then paste.')
+        return
+      }
+
+      setActiveInputTab('ocr')
+      await handleOcrFiles(imageFiles)
+    } catch {
+      setError('Clipboard read was blocked by the browser. Press Cmd+V / Ctrl+V anywhere on this page to paste.')
     }
   }
 
@@ -473,7 +530,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
             {splitTx ? 'Itemize / Split Transaction' : 'Bulk Transaction Itemizer'}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Paste a Shopee bill, purchase list, or drop screenshots. Review and categorize everything before saving.
+            Paste a Shopee bill, purchase list, upload screenshots, or press Cmd+V / Ctrl+V to paste a screenshot from clipboard. Review and categorize everything before saving.
           </p>
         </div>
 
@@ -646,7 +703,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                 <span className="text-sm font-medium text-foreground">
                   {isOcrRunning
                     ? 'Reading screenshots locally in your browser...'
-                    : 'Click to select Shopee / receipt screenshots (1 or more)'}
+                    : 'Click to select screenshots, or press Cmd+V / Ctrl+V anywhere to paste'}
                 </span>
                 <span className="text-xs text-muted-foreground mt-1">
                   100% local via Tesseract.js — no images leave your device, no AI API cost.
@@ -663,6 +720,20 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                   className="hidden"
                 />
               </label>
+
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isOcrRunning}
+                  onClick={handleClipboardButtonClick}
+                  className="gap-1.5"
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5" />
+                  Paste Screenshot from Clipboard
+                </Button>
+              </div>
 
               {isOcrRunning && ocrProgress && (
                 <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
