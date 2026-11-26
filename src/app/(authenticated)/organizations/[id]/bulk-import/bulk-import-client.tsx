@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Scissors,
   Sparkles,
+  Tag,
   Trash2,
   AlertTriangle,
   Wallet,
@@ -40,12 +41,19 @@ import {
 } from '@/lib/utils'
 import { parseBulkBillText } from '@/lib/bulk-import/parser'
 import {
+  buildHistoryAffinityIndex,
   prepareHistorySamples,
   suggestCategory,
   tokenizeDescription,
   type CategoryRule,
   type CategorySuggestion,
 } from '@/lib/bulk-import/categorizer'
+import { getOrganizationCategoriesByType } from '@/lib/categories'
+import {
+  DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_INCOME_CATEGORIES,
+} from '@/lib/category-constants'
+import { ManageCategoriesDialog } from '../settings/manage-categories-dialog'
 import {
   extractClipboardImageFiles,
   extractTextFromImages,
@@ -93,7 +101,6 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     organizationId,
     organizationName,
     currency,
-    categories,
     historySamples,
     mirrorContext,
     splitTx,
@@ -101,9 +108,20 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     rulesTableAvailable,
   } = initialContext
 
+  const [categories, setCategories] = useState(initialContext.categories)
+  const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false)
+
   const preparedHistory = useMemo(
     () => prepareHistorySamples(historySamples),
     [historySamples]
+  )
+  const expenseAffinityIndex = useMemo(
+    () => buildHistoryAffinityIndex(preparedHistory, categories.expense, 'expense'),
+    [preparedHistory, categories.expense]
+  )
+  const incomeAffinityIndex = useMemo(
+    () => buildHistoryAffinityIndex(preparedHistory, categories.income, 'income'),
+    [preparedHistory, categories.income]
   )
 
   const [savedRules, setSavedRules] = useState<SavedRule[]>(initialContext.savedRules)
@@ -171,6 +189,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       orgCategories: orgCatList,
       savedRules: rulesOverride,
       historySamples: preparedHistory,
+      affinityIndex: kind === 'income' ? incomeAffinityIndex : expenseAffinityIndex,
       txKind: kind,
     })
 
@@ -342,6 +361,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
           orgCategories: orgCatList,
           savedRules: nextRules,
           historySamples: preparedHistory,
+          affinityIndex: kind === 'income' ? incomeAffinityIndex : expenseAffinityIndex,
           txKind: kind,
         })
         if (suggestion.category) {
@@ -377,6 +397,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       orgCategories: targetList,
       savedRules,
       historySamples: preparedHistory,
+      affinityIndex: nextKind === 'income' ? incomeAffinityIndex : expenseAffinityIndex,
       txKind: nextKind,
     })
     return {
@@ -566,16 +587,28 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setRulesDialogOpen(true)}
-          className="gap-1.5 self-start sm:self-auto"
-        >
-          <Sparkles className="h-4 w-4" />
-          Keyword Rules ({savedRules.length})
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setManageCategoriesOpen(true)}
+            className="gap-1.5"
+          >
+            <Tag className="h-4 w-4" />
+            Manage Categories
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setRulesDialogOpen(true)}
+            className="gap-1.5"
+          >
+            <Sparkles className="h-4 w-4" />
+            Keyword Rules ({savedRules.length})
+          </Button>
+        </div>
       </div>
 
       {/* Split Warning or Split Banner */}
@@ -1392,6 +1425,22 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         rulesTableAvailable={rulesTableAvailable}
         categories={categories}
         onRulesChanged={reapplyCategorization}
+      />
+
+      <ManageCategoriesDialog
+        open={manageCategoriesOpen}
+        onOpenChange={setManageCategoriesOpen}
+        organizationId={organizationId}
+        onCategoriesChanged={() => {
+          void getOrganizationCategoriesByType(organizationId).then((res) => {
+            const inc = res.income.map((c) => c.display_name || c.normalized_name)
+            const exp = res.expense.map((c) => c.display_name || c.normalized_name)
+            setCategories({
+              income: inc.length > 0 ? inc : DEFAULT_INCOME_CATEGORIES,
+              expense: exp.length > 0 ? exp : DEFAULT_EXPENSE_CATEGORIES,
+            })
+          })
+        }}
       />
     </div>
   )

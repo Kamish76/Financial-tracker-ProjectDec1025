@@ -173,6 +173,47 @@ describe('suggestCategory', () => {
     })
     expect(unmatched).toEqual({ category: '', source: 'none' })
   })
+
+  it('matches verbose Shopee titles via Token-Affinity pooling and stemming on KYUBI-like history', () => {
+    const kyubiCats = ['Filament', 'Materials', 'Equipment', 'Maintenance', 'Other Expense']
+    const kyubiHistory = prepareHistorySamples([
+      { description: 'cheap petg, black and whitee', category: 'Filament', type: 'expense_business' },
+      { description: 'SUNLU pla+ yellow white', category: 'Filament', type: 'expense_business' },
+      { description: 'keychain ring', category: 'Materials', type: 'expense_business' },
+      { description: '100pcs NFC tags', category: 'Materials', type: 'expense_business' },
+      { description: 'UPS AWP AID1000 PRO LCD 600w 1000VA', category: 'Equipment', type: 'expense_business' },
+    ])
+
+    const petg = suggestCategory('Bambu Lab PETG Basic Refilament 1.75mm 1kg for 3D...', {
+      orgCategories: kyubiCats,
+      savedRules: [],
+      historySamples: kyubiHistory,
+      txKind: 'expense',
+    })
+    expect(petg.category).toBe('Filament')
+    expect(petg.source).toBe('history')
+
+    const keychains = suggestCategory(
+      '100Pcs Swivel Clasp Hooks with Round Loop for DIY Keychains...',
+      {
+        orgCategories: kyubiCats,
+        savedRules: [],
+        historySamples: kyubiHistory,
+        txKind: 'expense',
+      }
+    )
+    expect(keychains.category).toBe('Materials')
+    expect(keychains.source).toBe('history')
+
+    const battery = suggestCategory('[Official Store] PowMr 12V 30Ah LiFePO4 Battery Built-in...', {
+      orgCategories: kyubiCats,
+      savedRules: [],
+      historySamples: kyubiHistory,
+      txKind: 'expense',
+    })
+    expect(battery.category).toBe('Equipment')
+    expect(battery.source).toBe('builtin')
+  })
 })
 
 describe('extractClipboardImageFiles', () => {
