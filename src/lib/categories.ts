@@ -9,6 +9,11 @@ import {
   type CategoryItem,
   type UnlinkedCategoryItem,
 } from "./category-constants"
+import {
+  analyzeCategoryHealth,
+  type CategoryHealthInputCategory,
+  type CategoryHealthReport,
+} from "./category-health"
 
 function formatCategoryName(normalized: string): string {
   if (!normalized) return ''
@@ -481,5 +486,44 @@ export async function mergeOrganizationCategories(
   } catch (err: unknown) {
     return { error: err instanceof Error ? err.message : 'Failed to unify categories' }
   }
+}
+
+/**
+ * Analyze category health (unlinked duplicates, dead categories, overlaps, mixed types, low usage).
+ */
+export async function getOrganizationCategoryHealth(
+  organizationId: string
+): Promise<CategoryHealthReport> {
+  await requireOrgMembership(organizationId)
+  const admin = createAdminClient()
+
+  const [{ data: catRows, error: catErr }, { data: txRows, error: txErr }] = await Promise.all([
+    admin
+      .from('transaction_categories')
+      .select('id, normalized_name, aliases')
+      .eq('organization_id', organizationId),
+    admin
+      .from('transactions')
+      .select('category_id, category, type, description')
+      .eq('organization_id', organizationId)
+      .in('type', ['income', 'expense_business', 'expense_personal'])
+      // shortcut: caps health scan at 5,000 rows; move to SQL RPC if an org exceeds 5k txs
+      .limit(5000),
+  ])
+
+  if (catErr || txErr) {
+    if (catErr) console.error('[getOrganizationCategoryHealth] Categories error:', catErr.message)
+    if (txErr) console.error('[getOrganizationCategoryHealth] Transactions error:', txErr.message)
+    return { issues: [], suggestedUnlinkedTargets: {}, totalTransactions: 0 }
+  }
+
+  const mappedCats: CategoryHealthInputCategory[] = (catRows || []).map((row) => ({
+    id: row.id,
+    normalized_name: row.normalized_name,
+    display_name: formatCategoryName(row.normalized_name),
+    type: getCategoryType(row.normalized_name, row.aliases),
+  }))
+
+  return analyzeCategoryHealth(mappedCats, txRows || [])
 }
 
