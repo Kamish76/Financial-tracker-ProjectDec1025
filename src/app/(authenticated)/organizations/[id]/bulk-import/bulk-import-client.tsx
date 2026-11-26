@@ -51,6 +51,7 @@ import {
   extractTextFromImages,
   type OcrProgress,
 } from '@/lib/bulk-import/ocr'
+import { normalizeForOverlapCheck } from '@/lib/bulk-import/ocr-layout'
 import {
   commitBulkTransactions,
   saveCategoryKeywordRule,
@@ -71,6 +72,7 @@ type StagedRow = {
   suggestionSource: CategorySuggestion['source'] | 'manual'
   matchedOn?: string
   isAdjustment?: boolean
+  possibleDuplicate?: boolean
 }
 
 type SavedRule = CategoryRule & { id: string }
@@ -117,6 +119,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
   const [ocrProgress, setOcrProgress] = useState<OcrProgress | null>(null)
   const [isOcrRunning, setIsOcrRunning] = useState(false)
   const [showRawOcr, setShowRawOcr] = useState(false)
+  const [ocrScreenshotCount, setOcrScreenshotCount] = useState(0)
 
   // Batch defaults
   const [defaultTxType, setDefaultTxType] = useState<BulkImportTxType>(
@@ -186,7 +189,11 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     }
   }
 
-  const runParse = (textToParse: string, mode: 'replace' | 'append') => {
+  const runParse = (
+    textToParse: string,
+    mode: 'replace' | 'append',
+    options?: { fromOcrAppend?: boolean }
+  ) => {
     setError(null)
     setSuccessInfo(null)
     const result = parseBulkBillText(textToParse)
@@ -204,7 +211,29 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     }
 
     const mapped = result.items.map((item) => buildRowFromParsed(item))
-    setRows((prev) => (mode === 'append' ? [...prev, ...mapped] : mapped))
+    if (mode === 'append') {
+      setRows((prev) => {
+        if (!options?.fromOcrAppend || prev.length === 0) {
+          return [...prev, ...mapped]
+        }
+        const flagged = mapped.map((incoming) => {
+          const inNorm = normalizeForOverlapCheck(incoming.description)
+          const inAmt = Number(incoming.amount)
+          const isOverlap = prev.some((existing) => {
+            if (Math.abs(Number(existing.amount) - inAmt) > 0.01) return false
+            const exNorm = normalizeForOverlapCheck(existing.description)
+            if (!inNorm || !exNorm) return false
+            if (inNorm === exNorm) return true
+            const prefixLen = Math.min(24, inNorm.length, exNorm.length)
+            return prefixLen >= 10 && inNorm.slice(0, prefixLen) === exNorm.slice(0, prefixLen)
+          })
+          return isOverlap ? { ...incoming, included: false, possibleDuplicate: true } : incoming
+        })
+        return [...prev, ...flagged]
+      })
+    } else {
+      setRows(mapped)
+    }
   }
 
   const handleOcrFiles = async (files: FileList | File[] | null) => {
@@ -234,7 +263,9 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       const nextRaw = rawText.trim() ? `${rawText.trim()}\n\n${extracted}` : extracted
       setRawText(nextRaw)
       setShowRawOcr(true)
-      runParse(extracted, rows.length > 0 ? 'append' : 'replace')
+      const isAppending = rows.length > 0
+      setOcrScreenshotCount((prev) => prev + imageFiles.length)
+      runParse(extracted, isAppending ? 'append' : 'replace', { fromOcrAppend: isAppending })
     } catch (err) {
       setError(
         err instanceof Error ? `OCR failed: ${err.message}` : 'Failed to process screenshot OCR.'
@@ -511,6 +542,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         replacedOriginal: Boolean(res.replacedOriginal),
       })
       setRows([])
+      setOcrScreenshotCount(0)
       router.refresh()
     })
   }
@@ -671,7 +703,10 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => setRawText('')}
+                      onClick={() => {
+                        setRawText('')
+                        setOcrScreenshotCount(0)
+                      }}
                     >
                       Clear
                     </Button>
@@ -721,14 +756,30 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                 />
               </label>
 
-              <div className="flex justify-end">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                {ocrScreenshotCount > 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    <strong>{ocrScreenshotCount}</strong> screenshot
+                    {ocrScreenshotCount === 1 ? '' : 's'} scanned — scroll down in Shopee and press{' '}
+                    <kbd className="px-1 py-0.5 rounded bg-muted border border-border text-[11px]">
+                      Cmd+V
+                    </kbd>{' '}
+                    /{' '}
+                    <kbd className="px-1 py-0.5 rounded bg-muted border border-border text-[11px]">
+                      Ctrl+V
+                    </kbd>{' '}
+                    to append the next part (overlapping items are auto-unchecked).
+                  </p>
+                ) : (
+                  <span />
+                )}
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   disabled={isOcrRunning}
                   onClick={handleClipboardButtonClick}
-                  className="gap-1.5"
+                  className="gap-1.5 shrink-0 self-end sm:self-auto"
                 >
                   <ClipboardPaste className="h-3.5 w-3.5" />
                   Paste Screenshot from Clipboard
@@ -1107,12 +1158,23 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                         </td>
 
                         <td className="p-2 align-top space-y-1">
-                          <Input
-                            value={row.description}
-                            onChange={(e) => updateRow(row.id, { description: e.target.value })}
-                            placeholder="Item description"
-                            className="h-8 text-xs sm:text-sm"
-                          />
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              value={row.description}
+                              onChange={(e) => updateRow(row.id, { description: e.target.value })}
+                              placeholder="Item description"
+                              className="h-8 text-xs sm:text-sm"
+                            />
+                            {row.possibleDuplicate && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] border-amber-400 text-amber-700 dark:text-amber-300 shrink-0"
+                                title="Matched an item from a previous scrolling screenshot"
+                              >
+                                Duplicate?
+                              </Badge>
+                            )}
+                          </div>
                           {ruleEditorRowId === row.id && (
                             <div className="flex items-center gap-1.5 pt-1">
                               <Input

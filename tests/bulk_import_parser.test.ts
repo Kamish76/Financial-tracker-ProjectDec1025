@@ -6,6 +6,7 @@ import {
   tokenizeDescription,
 } from '@/lib/bulk-import/categorizer'
 import { extractClipboardImageFiles } from '@/lib/bulk-import/ocr'
+import { pairColumnOcrLines, normalizeForOverlapCheck } from '@/lib/bulk-import/ocr-layout'
 
 describe('parseBulkBillText', () => {
   it('parses Shopee multi-line blocks, strips UI noise, propagates dates, and extracts Order Total', () => {
@@ -201,5 +202,64 @@ describe('extractClipboardImageFiles', () => {
     const result = extractClipboardImageFiles(clipboardData)
     expect(result).toHaveLength(1)
     expect(result[0]).toBe(imgFile)
+  })
+})
+
+describe('pairColumnOcrLines (Shopee BNPL 2-column OCR)', () => {
+  it('pairs 2-line wrapped titles with Y-aligned right-column prices and filters BNPL chrome', () => {
+    const leftLines = [
+      { text: 'Transaction total: 6 items', y0: 24, y1: 38, ym: 31 },
+      { text: '©5 BNPL', y0: 86, y1: 118, ym: 102 },
+      { text: '[24 Pcs] LED Candle Flameless', y0: 173, y1: 196, ym: 185 },
+      { text: 'Light Tea Lamp Family Wedding.', y0: 206, y1: 232, ym: 219 },
+      { text: '((200pcs/Pack) 5/6/8/10mm', y0: 293, y1: 319, ym: 306 },
+      { text: 'Double Ring diy Connection', y0: 327, y1: 352, ym: 340 },
+      { text: '[Official Store] PowMr 12V', y0: 413, y1: 437, ym: 425 },
+      { text: '30Ah LiFePO4 Battery Built-in...', y0: 447, y1: 472, ym: 460 },
+      { text: 'Bambu Lab PETG Basic', y0: 534, y1: 554, ym: 544 },
+      { text: 'Refilament 1.75mm 1kg for 3D...', y0: 567, y1: 592, ym: 580 },
+      { text: '100Pcs Swivel Clasp Hooks with', y0: 654, y1: 679, ym: 667 },
+      { text: 'Round Loop for DIY Keychains...', y0: 687, y1: 712, ym: 700 },
+      { text: 'Bambu Lab PETG Basic', y0: 775, y1: 795, ym: 785 },
+      { text: 'Refilament 1.75mm 1kg for 3D...', y0: 807, y1: 833, ym: 820 },
+      { text: 'Convert BNPL into instalr', y0: 895, y1: 914, ym: 905 },
+    ]
+    const rightLines = [
+      { text: '0504', y0: 24, y1: 38, ym: 30 },
+      { text: '129.08>', y0: 191, y1: 210, ym: 200 },
+      { text: '79.1>', y0: 311, y1: 330, ym: 320 },
+      { text: '1,886.03>', y0: 431, y1: 454, ym: 443 },
+      { text: '718.43>', y0: 551, y1: 571, ym: 561 },
+      { text: '438.32>', y0: 671, y1: 691, ym: 681 },
+      { text: '359.22', y0: 792, y1: 812, ym: 802 },
+    ]
+
+    const paired = pairColumnOcrLines(leftLines, rightLines, 1024)
+    expect(paired).toEqual([
+      '[24 Pcs] LED Candle Flameless Light Tea Lamp Family Wedding. - ₱129.08',
+      '((200pcs/Pack) 5/6/8/10mm Double Ring diy Connection - ₱79.10',
+      '[Official Store] PowMr 12V 30Ah LiFePO4 Battery Built-in... - ₱1886.03',
+      'Bambu Lab PETG Basic Refilament 1.75mm 1kg for 3D... - ₱718.43',
+      '100Pcs Swivel Clasp Hooks with Round Loop for DIY Keychains... - ₱438.32',
+      'Bambu Lab PETG Basic Refilament 1.75mm 1kg for 3D... - ₱359.22',
+    ])
+
+    const parsed = parseBulkBillText(paired.join('\n'))
+    expect(parsed.items).toHaveLength(6)
+    expect(parsed.items.map((i) => i.amount)).toEqual([
+      129.08, 79.1, 1886.03, 718.43, 438.32, 359.22,
+    ])
+  })
+
+  it('returns empty array when fewer than 2 right-column prices exist and normalizes overlap keys', () => {
+    expect(
+      pairColumnOcrLines(
+        [{ text: 'Some receipt text', y0: 10, y1: 20, ym: 15 }],
+        [{ text: '0504', y0: 10, y1: 20, ym: 15 }],
+        800
+      )
+    ).toEqual([])
+
+    expect(normalizeForOverlapCheck('【24 Pcs】 LED Candle...')).toBe('24 pcs led candle')
   })
 })

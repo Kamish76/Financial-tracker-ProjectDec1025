@@ -47,10 +47,13 @@ const SHOPEE_NOISE_EXACT = new Set([
   'parcel has been delivered',
   'extend shopee guarantee',
   'view order details',
+  'bnpl',
+  'convert bnpl into instalments',
+  'convert bnpl into installments',
 ])
 
 const SHOPEE_NOISE_PREFIX =
-  /^(order\s*(id|sn|no\.?|number)|tracking\s*(no\.?|number|#)?|payment\s*method|shipping\s*information|delivery\s*address|buyer\s*note|variation\s*:?\s*$|shop\s*voucher|platform\s*voucher|coins?\s*redeemed)/i
+  /^(order\s*(id|sn|no\.?|number)|tracking\s*(no\.?|number|#)?|payment\s*method|shipping\s*information|delivery\s*address|buyer\s*note|variation\s*:?\s*$|shop\s*voucher|platform\s*voucher|coins?\s*redeemed|transaction\s*total\s*:|\d+%\s*cashback)/i
 
 const SUMMARY_TOTAL_RE =
   /^(order\s*total|total\s*payment|bill\s*total|grand\s*total|amount\s*due|total\s*amount|total\s*bill|merchandise\s*subtotal|subtotal)\b/i
@@ -97,7 +100,10 @@ function makeId(index: number): string {
 }
 
 function stripBulletPrefix(line: string): string {
-  return line.replace(/^(?:[-*•▪◦]+|\d+[.)])\s+/, '').trim()
+  return line
+    .replace(/^(?:[-*•▪◦]+|\d+[.)])\s+/, '')
+    .replace(/\s*>\s*$/, '')
+    .trim()
 }
 
 function cleanDescription(text: string): string {
@@ -485,7 +491,7 @@ export function parseBulkBillText(rawText: string): ParseBillResult {
     const negativeMatch = stripped.match(/-\s*(?:₱|php|p(?=\s?\d))?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i)
     if (
       negativeMatch &&
-      /voucher|discount|coins|rebate|promo|less/i.test(stripped)
+      /\b(voucher|discount|coins|rebate|promo|less)\b/i.test(stripped)
     ) {
       const disc = parseNumericToken(negativeMatch[1])
       if (disc !== null) {
