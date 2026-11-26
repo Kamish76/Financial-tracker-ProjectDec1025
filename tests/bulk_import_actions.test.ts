@@ -329,7 +329,7 @@ describe('Bulk Import Server Actions', () => {
           description: 'Part 1',
           amount: 500,
           occurredAt: '2026-11-20T12:00:00.000Z',
-          txType: 'expense_personal',
+          txType: 'expense_business',
         },
       ],
     })
@@ -355,5 +355,109 @@ describe('Bulk Import Server Actions', () => {
       error: 'Original transaction was already deleted or replaced. No changes were kept.',
     })
     expect(rolledBackIds).toEqual(['split-new-1'])
+  })
+
+  it('supports per-row mirrorWalletAccountId (different wallet accounts and org-only rows in one batch)', async () => {
+    vi.spyOn(categories, 'getOrCreateCategory').mockResolvedValue('cat-pkg')
+    const insertedMirrorPayloads: Array<Record<string, unknown>> = []
+    let insertCall = 0
+
+    vi.spyOn(supabaseServer, 'createAdminClient').mockImplementation(() => {
+      return {
+        from: (table: string) => {
+          const builder: Record<string, unknown> = {
+            select: () => builder,
+            eq: () => builder,
+            maybeSingle: async () => {
+              if (table === 'organizations') {
+                return { data: { id: orgId, name: 'KYUBI', description: null }, error: null }
+              }
+              return { data: null, error: null }
+            },
+            then: (resolve: (v: unknown) => unknown) => {
+              if (table === 'wallet_accounts') {
+                return resolve({
+                  data: [
+                    { id: 'acc-linked', name: 'KYUBI', is_active: true, linked_org_id: orgId },
+                    { id: 'acc-shopee', name: 'Utang ha shopee', is_active: true, linked_org_id: null },
+                    { id: 'acc-gcash', name: 'Gcash', is_active: true, linked_org_id: null },
+                  ],
+                  error: null,
+                })
+              }
+              return resolve({ data: [], error: null })
+            },
+            insert: (rows: Array<Record<string, unknown>>) => {
+              insertCall += 1
+              if (insertCall === 1) {
+                return {
+                  select: async () => ({
+                    data: rows.map((r, idx) => ({
+                      id: `org-tx-${idx + 1}`,
+                      type: r.type,
+                      amount: r.amount,
+                      description: r.description,
+                      occurred_at: r.occurred_at,
+                    })),
+                    error: null,
+                  }),
+                }
+              }
+              insertedMirrorPayloads.push(...rows)
+              return Promise.resolve({ error: null })
+            },
+          }
+          return builder
+        },
+      } as unknown as ReturnType<typeof supabaseServer.createAdminClient>
+    })
+
+    const res = await commitBulkTransactions({
+      organizationId: orgId,
+      items: [
+        {
+          description: 'PETG Filament',
+          amount: 718.43,
+          category: 'Filament',
+          occurredAt: '2026-11-27T12:00:00.000Z',
+          txType: 'expense_business',
+          mirrorWalletAccountId: 'acc-shopee',
+        },
+        {
+          description: 'Keychains',
+          amount: 438.32,
+          category: 'Materials',
+          occurredAt: '2026-11-27T12:00:00.000Z',
+          txType: 'expense_business',
+          mirrorWalletAccountId: 'acc-gcash',
+        },
+        {
+          description: 'Org Cash Item',
+          amount: 100,
+          category: 'Materials',
+          occurredAt: '2026-11-27T12:00:00.000Z',
+          txType: 'expense_business',
+          mirrorWalletAccountId: null,
+        },
+      ],
+    })
+
+    expect(res).toEqual({
+      success: true,
+      insertedCount: 3,
+      mirroredCount: 2,
+      replacedOriginal: false,
+    })
+    expect(insertedMirrorPayloads).toHaveLength(2)
+    expect(insertedMirrorPayloads[0]).toMatchObject({
+      account_id: 'acc-shopee',
+      transfer_to_account_id: 'acc-linked',
+      mirrored_from_tx_id: 'org-tx-1',
+    })
+    expect(insertedMirrorPayloads[1]).toMatchObject({
+      account_id: 'acc-gcash',
+      transfer_to_account_id: 'acc-linked',
+      mirrored_from_tx_id: 'org-tx-2',
+    })
   })
 })

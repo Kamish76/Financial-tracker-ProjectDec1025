@@ -11,12 +11,17 @@ export interface ResolvedMirrorTarget {
   orgName: string
 }
 
-export async function resolveMirrorTarget(
+export async function resolveMirrorTargets(
   admin: OrgAdminClient,
   organizationId: string,
   userId: string,
-  mirrorWalletAccountId: string
+  targetAccountIds: string[]
 ): Promise<ResolvedMirrorTarget | { error: string }> {
+  const uniqueIds = Array.from(new Set(targetAccountIds.map((id) => id.trim()).filter(Boolean)))
+  if (uniqueIds.length === 0) {
+    return { error: "Selected wallet sub-account is invalid" }
+  }
+
   const walletOrgId = await getUserWalletId(userId)
   if (!walletOrgId || walletOrgId === organizationId) {
     return { error: "Personal wallet not found for mirroring" }
@@ -32,11 +37,11 @@ export async function resolveMirrorTarget(
   ])
 
   const linkedAccount = (walletAccounts || []).find((a) => a.linked_org_id === organizationId)
-  const targetAccount = (walletAccounts || []).find(
-    (a) => a.id === mirrorWalletAccountId && !a.linked_org_id
+  const unlinkedIds = new Set(
+    (walletAccounts || []).filter((a) => !a.linked_org_id).map((a) => a.id)
   )
 
-  if (accError || !linkedAccount || !targetAccount) {
+  if (accError || !linkedAccount || !uniqueIds.every((id) => unlinkedIds.has(id))) {
     return {
       error:
         "Selected wallet sub-account is invalid or this organization is not linked to an active wallet sub-account",
@@ -46,9 +51,18 @@ export async function resolveMirrorTarget(
   return {
     walletOrgId,
     linkedAccountId: linkedAccount.id,
-    targetAccountId: targetAccount.id,
+    targetAccountId: uniqueIds[0],
     orgName: orgData?.name?.trim() || "Org",
   }
+}
+
+export async function resolveMirrorTarget(
+  admin: OrgAdminClient,
+  organizationId: string,
+  userId: string,
+  mirrorWalletAccountId: string
+): Promise<ResolvedMirrorTarget | { error: string }> {
+  return resolveMirrorTargets(admin, organizationId, userId, [mirrorWalletAccountId])
 }
 
 export function buildMirroredWalletTransferPayload(params: {
@@ -129,6 +143,7 @@ export async function createMirroredWalletTransfersBatch(params: {
     amount: number
     description?: string | null
     occurredAtIso: string
+    targetAccountId?: string
   }>
 }): Promise<{ mirroredCount: number; walletOrgId: string; error?: string }> {
   const { admin, target, userId, items } = params
@@ -138,7 +153,9 @@ export async function createMirroredWalletTransfersBatch(params: {
 
   const payloads = items.map((item) =>
     buildMirroredWalletTransferPayload({
-      target,
+      target: item.targetAccountId
+        ? { ...target, targetAccountId: item.targetAccountId }
+        : target,
       userId,
       orgTxId: item.orgTxId,
       txType: item.txType,

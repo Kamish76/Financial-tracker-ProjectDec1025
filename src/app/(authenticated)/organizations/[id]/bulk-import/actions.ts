@@ -11,7 +11,7 @@ import { isWalletOrganization } from "@/lib/wallet"
 import { getUserMirrorableWalletAccounts } from "@/lib/wallet-accounts"
 import { getUserWalletId } from "@/lib/wallet-server"
 import {
-  resolveMirrorTarget,
+  resolveMirrorTargets,
   createMirroredWalletTransfersBatch,
   type ResolvedMirrorTarget,
 } from "@/lib/org-mirror"
@@ -291,6 +291,7 @@ export type BulkCommitItemInput = {
   category?: string
   occurredAt: string
   txType: BulkImportTxType
+  mirrorWalletAccountId?: string | null
 }
 
 export async function commitBulkTransactions(input: {
@@ -349,7 +350,10 @@ export async function commitBulkTransactions(input: {
     categoryKind: "income" | "expense"
     occurredAtIso: string
     txType: BulkImportTxType
+    mirrorWalletAccountId: string | null
   }> = []
+
+  const defaultMirrorId = mirrorWalletAccountId?.trim() || null
 
   for (let i = 0; i < items.length; i++) {
     const row = items[i]
@@ -367,6 +371,12 @@ export async function commitBulkTransactions(input: {
       return { error: `Row ${i + 1}: Invalid date` }
     }
 
+    const rawRowMirror =
+      row.mirrorWalletAccountId !== undefined
+        ? row.mirrorWalletAccountId?.trim() || null
+        : defaultMirrorId
+    const effectiveMirrorId = row.txType === "expense_personal" ? null : rawRowMirror
+
     const trimmedCategory = row.category?.trim() || null
     validatedItems.push({
       description: row.description?.trim() || null,
@@ -375,6 +385,7 @@ export async function commitBulkTransactions(input: {
       categoryKind: row.txType === "income" ? "income" : "expense",
       occurredAtIso: parsedDate.toISOString(),
       txType: row.txType,
+      mirrorWalletAccountId: effectiveMirrorId,
     })
   }
 
@@ -410,20 +421,26 @@ export async function commitBulkTransactions(input: {
     effectiveIsInitial = Boolean(existingTx.is_initial)
   }
 
-  // Validate optional wallet mirror target
-  const normalizedMirrorId = mirrorWalletAccountId?.trim() || null
+  // Validate optional wallet mirror targets (per-row or batch default)
+  const requestedMirrorIds = Array.from(
+    new Set(
+      validatedItems
+        .map((item) => item.mirrorWalletAccountId)
+        .filter((id): id is string => Boolean(id))
+    )
+  )
   let mirrorTarget: ResolvedMirrorTarget | null = null
-  if (normalizedMirrorId) {
+  if (requestedMirrorIds.length > 0) {
     if (effectiveFundedByUserId !== user.id) {
       return {
         error: "You can only mirror transactions held or paid by yourself to your personal wallet",
       }
     }
-    const targetRes = await resolveMirrorTarget(
+    const targetRes = await resolveMirrorTargets(
       admin,
       organizationId,
       user.id,
-      normalizedMirrorId
+      requestedMirrorIds
     )
     if ("error" in targetRes) {
       return { error: targetRes.error }
@@ -479,20 +496,29 @@ export async function commitBulkTransactions(input: {
   let mirroredCount = 0
 
   if (mirrorTarget) {
-    const mirrorable = insertedRows.filter(
-      (r) => r.type === "income" || r.type === "expense_business"
-    )
+    const mirrorable = insertedRows
+      .map((r, idx) => ({
+        row: r,
+        targetAccountId: validatedItems[idx]?.mirrorWalletAccountId ?? null,
+      }))
+      .filter(
+        (entry): entry is { row: (typeof insertedRows)[number]; targetAccountId: string } =>
+          Boolean(entry.targetAccountId) &&
+          (entry.row.type === "income" || entry.row.type === "expense_business")
+      )
+
     if (mirrorable.length > 0) {
       const mirrorRes = await createMirroredWalletTransfersBatch({
         admin,
         target: mirrorTarget,
         userId: user.id,
-        items: mirrorable.map((r) => ({
+        items: mirrorable.map(({ row: r, targetAccountId }) => ({
           orgTxId: r.id,
           txType: r.type as "income" | "expense_business",
           amount: Number(r.amount),
           description: r.description,
           occurredAtIso: r.occurred_at,
+          targetAccountId,
         })),
       })
 

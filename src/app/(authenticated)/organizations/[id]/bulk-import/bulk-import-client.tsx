@@ -81,6 +81,7 @@ type StagedRow = {
   matchedOn?: string
   isAdjustment?: boolean
   possibleDuplicate?: boolean
+  mirrorWalletAccountId: string
 }
 
 type SavedRule = CategoryRule & { id: string }
@@ -146,7 +147,14 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
   const [defaultDate, setDefaultDate] = useState<string>('')
   const [descriptionPrefix, setDescriptionPrefix] = useState<string>('')
   const [mirrorWalletAccountId, setMirrorWalletAccountId] = useState<string>('')
+  const [bulkMirrorAccountId, setBulkMirrorAccountId] = useState<string>('')
   const [replaceOriginal, setReplaceOriginal] = useState<boolean>(Boolean(splitTx))
+
+  const canUseWalletMirror = Boolean(
+    mirrorContext &&
+      mirrorContext.accounts.length > 0 &&
+      !(splitTx && replaceOriginal && !splitTx.fundedBySelf)
+  )
 
   useEffect(() => {
     setDefaultDate(
@@ -155,6 +163,32 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         : formatLocalDateInput(new Date().toISOString())
     )
   }, [splitTx])
+
+  useEffect(() => {
+    if (!mirrorContext || mirrorContext.accounts.length === 0) return
+    try {
+      const stored = localStorage.getItem(`org_mirror_wallet_${organizationId}`)
+      if (stored && mirrorContext.accounts.some((acc) => acc.id === stored)) {
+        setMirrorWalletAccountId(stored)
+        setBulkMirrorAccountId(stored)
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [organizationId, mirrorContext])
+
+  const selectDefaultMirrorAccount = (nextId: string) => {
+    setMirrorWalletAccountId(nextId)
+    try {
+      if (nextId) {
+        localStorage.setItem(`org_mirror_wallet_${organizationId}`, nextId)
+      } else {
+        localStorage.removeItem(`org_mirror_wallet_${organizationId}`)
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
 
   // Staged rows
   const [rows, setRows] = useState<StagedRow[]>([])
@@ -205,6 +239,10 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       suggestionSource: suggestion.source,
       matchedOn: suggestion.matchedOn,
       isAdjustment: item.isAdjustment,
+      mirrorWalletAccountId:
+        canUseWalletMirror && defaultTxType !== 'expense_personal'
+          ? mirrorWalletAccountId
+          : '',
     }
   }
 
@@ -378,10 +416,11 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
   }
 
   const withUpdatedTxType = (row: StagedRow, nextType: BulkImportTxType): StagedRow => {
+    const nextMirror = nextType === 'expense_personal' ? '' : row.mirrorWalletAccountId
     const prevIsIncome = row.txType === 'income'
     const nextIsIncome = nextType === 'income'
     if (prevIsIncome === nextIsIncome) {
-      return { ...row, txType: nextType }
+      return { ...row, txType: nextType, mirrorWalletAccountId: nextMirror }
     }
 
     const nextKind = nextIsIncome ? 'income' : 'expense'
@@ -390,7 +429,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       (c) => c.trim().toLowerCase() === row.category.trim().toLowerCase()
     )
     if (matchesTarget) {
-      return { ...row, txType: nextType }
+      return { ...row, txType: nextType, mirrorWalletAccountId: nextMirror }
     }
 
     const suggestion = suggestCategory(row.description, {
@@ -406,6 +445,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       category: suggestion.category,
       suggestionSource: suggestion.source,
       matchedOn: suggestion.matchedOn,
+      mirrorWalletAccountId: nextMirror,
     }
   }
 
@@ -479,6 +519,13 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     [selectedRows]
   )
 
+  const linkedSelectedCount = useMemo(() => {
+    if (!canUseWalletMirror) return 0
+    return selectedRows.filter(
+      (r) => r.txType !== 'expense_personal' && Boolean(r.mirrorWalletAccountId)
+    ).length
+  }, [canUseWalletMirror, selectedRows])
+
   const allSelected = rows.length > 0 && rows.every((r) => r.included)
 
   const addBlankRow = (preset?: { description: string; amount: string; category?: string }) => {
@@ -494,6 +541,10 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         category: preset?.category || '',
         suggestionSource: preset?.category ? 'builtin' : 'none',
         isAdjustment: Boolean(preset),
+        mirrorWalletAccountId:
+          canUseWalletMirror && defaultTxType !== 'expense_personal'
+            ? mirrorWalletAccountId
+            : '',
       },
     ])
   }
@@ -538,6 +589,10 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         category: r.category.trim() || undefined,
         occurredAt,
         txType: r.txType,
+        mirrorWalletAccountId:
+          canUseWalletMirror && r.txType !== 'expense_personal'
+            ? r.mirrorWalletAccountId || null
+            : null,
       })
     }
 
@@ -545,10 +600,6 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       const res = await commitBulkTransactions({
         organizationId,
         items: payloadItems,
-        mirrorWalletAccountId:
-          splitTx && replaceOriginal && !splitTx.fundedBySelf
-            ? undefined
-            : mirrorWalletAccountId || undefined,
         replaceTransactionId: splitTx && replaceOriginal ? splitTx.id : undefined,
       })
 
@@ -958,32 +1009,53 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
             />
           </div>
 
-          {mirrorContext &&
-            mirrorContext.accounts.length > 0 &&
-            !(splitTx && replaceOriginal && !splitTx.fundedBySelf) && (
+          {canUseWalletMirror && mirrorContext && (
             <div className="space-y-1.5">
               <Label className="text-xs flex items-center gap-1">
                 <Wallet className="h-3.5 w-3.5" />
-                Mirror to Personal Wallet
+                Link to {mirrorContext.walletOrgName}
               </Label>
-              <Select
-                value={mirrorWalletAccountId || '__none__'}
-                onValueChange={(v) => setMirrorWalletAccountId(v === '__none__' ? '' : v)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="No wallet mirror" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">No wallet mirror</SelectItem>
-                  {mirrorContext.accounts.map((acc) => (
-                    <SelectItem key={acc.id} value={acc.id}>
-                      {acc.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="flex gap-1.5">
+                <Select
+                  value={mirrorWalletAccountId || '__none__'}
+                  onValueChange={(v) =>
+                    selectDefaultMirrorAccount(v === '__none__' ? '' : v)
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Org only (Not linked)" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Org only (Not linked)</SelectItem>
+                    {mirrorContext.accounts.map((acc) => (
+                      <SelectItem key={acc.id} value={acc.id}>
+                        {acc.name} ({formatCurrency(acc.current_balance, currency)})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {rows.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setRows((prev) =>
+                        prev.map((r) => ({
+                          ...r,
+                          mirrorWalletAccountId:
+                            r.txType === 'expense_personal' ? '' : mirrorWalletAccountId,
+                        }))
+                      )
+                    }
+                    title="Apply wallet link to all eligible rows"
+                  >
+                    Apply
+                  </Button>
+                )}
+              </div>
               <p className="text-[11px] text-muted-foreground">
-                Applies to Business Expenses & Income only.
+                Mirrors via {mirrorContext.linkedAccountName} (Business Exp &amp; Income).
               </p>
             </div>
           )}
@@ -1134,6 +1206,50 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
               >
                 Set Type
               </Button>
+
+              {canUseWalletMirror && mirrorContext && (
+                <>
+                  <Select
+                    value={bulkMirrorAccountId || '__none__'}
+                    onValueChange={(v) =>
+                      setBulkMirrorAccountId(v === '__none__' ? '' : v)
+                    }
+                  >
+                    <SelectTrigger className="h-8 w-44 text-xs">
+                      <SelectValue placeholder="Wallet link..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Org only (Not linked)</SelectItem>
+                      {mirrorContext.accounts.map((acc) => (
+                        <SelectItem key={acc.id} value={acc.id}>
+                          {acc.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 text-xs"
+                    onClick={() =>
+                      setRows((prev) =>
+                        prev.map((r) =>
+                          r.included
+                            ? {
+                                ...r,
+                                mirrorWalletAccountId:
+                                  r.txType === 'expense_personal' ? '' : bulkMirrorAccountId,
+                              }
+                            : r
+                        )
+                      )
+                    }
+                  >
+                    Set Link
+                  </Button>
+                </>
+              )}
             </div>
           )}
 
@@ -1164,6 +1280,9 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                     <th className="p-2.5 text-left w-36">Date</th>
                     <th className="p-2.5 text-left min-w-[190px]">Category</th>
                     <th className="p-2.5 text-left w-40">Type</th>
+                    {canUseWalletMirror && (
+                      <th className="p-2.5 text-left w-40">Wallet Link</th>
+                    )}
                     <th className="p-2.5 text-center w-20">Actions</th>
                   </tr>
                 </thead>
@@ -1344,6 +1463,37 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                           </Select>
                         </td>
 
+                        {canUseWalletMirror && mirrorContext && (
+                          <td className="p-2 align-top">
+                            {row.txType === 'expense_personal' ? (
+                              <span className="inline-flex items-center h-8 px-2 text-xs text-muted-foreground">
+                                Org only
+                              </span>
+                            ) : (
+                              <Select
+                                value={row.mirrorWalletAccountId || '__none__'}
+                                onValueChange={(v) =>
+                                  updateRow(row.id, {
+                                    mirrorWalletAccountId: v === '__none__' ? '' : v,
+                                  })
+                                }
+                              >
+                                <SelectTrigger className="h-8 text-xs">
+                                  <SelectValue placeholder="Not linked" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="__none__">Not linked</SelectItem>
+                                  {mirrorContext.accounts.map((acc) => (
+                                    <SelectItem key={acc.id} value={acc.id}>
+                                      {acc.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            )}
+                          </td>
+                        )}
+
                         <td className="p-2 align-top text-center">
                           <div className="flex items-center justify-center gap-0.5">
                             {rulesTableAvailable && row.category.trim() && (
@@ -1389,6 +1539,12 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
             <span>
               <strong>{selectedRows.length}</strong> selected · Total{' '}
               <strong>{formatCurrency(selectedTotal, currency)}</strong>
+              {canUseWalletMirror && linkedSelectedCount > 0 && (
+                <span className="text-muted-foreground">
+                  {' '}
+                  · {linkedSelectedCount} linked to Wallet
+                </span>
+              )}
             </span>
             {uncategorizedSelectedCount > 0 && (
               <span className="text-xs text-amber-700 dark:text-amber-300 font-medium">
