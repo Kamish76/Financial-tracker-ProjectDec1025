@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, ScrollText, Settings } from 'lucide-react'
+import { ArrowLeftRight, ListPlus, ScrollText, Settings } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -143,6 +143,19 @@ export default async function OrganizationFinancePage({ params }: PageProps) {
           </Link>
         </Button>
         <ManageCategoriesButton organizationId={id} disabled={!canManage} />
+        {canManage && (
+          <Button
+            asChild
+            variant="outline"
+            className="w-full justify-start gap-2 md:col-span-2"
+            aria-label="Bulk import or itemize bill"
+          >
+            <Link href={`/organizations/${id}/bulk-import`}>
+              <ListPlus className="h-4 w-4" />
+              Bulk Import / Itemize Bill
+            </Link>
+          </Button>
+        )}
       </CardContent>
     </Card>
   ) : null

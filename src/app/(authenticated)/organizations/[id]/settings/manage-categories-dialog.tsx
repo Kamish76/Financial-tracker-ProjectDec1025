@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useCallback, useTransition } from 'react'
+import Link from 'next/link'
 import {
   Dialog,
   DialogContent,
@@ -22,16 +23,18 @@ import {
   AlertCircle,
   Loader2,
   GitMerge,
+  Sparkles,
 } from 'lucide-react'
 import {
   getOrganizationCategoriesByType,
-  getUnlinkedTransactionCategories,
+  getOrganizationCategoryHealth,
   addOrganizationCategory,
   updateOrganizationCategory,
   deleteOrganizationCategory,
   mergeOrganizationCategories,
 } from '@/lib/categories'
-import { type CategoryItem, type UnlinkedCategoryItem } from '@/lib/category-constants'
+import { type CategoryItem } from '@/lib/category-constants'
+import { type CategoryHealthReport } from '@/lib/category-health'
 
 type ManageCategoriesDialogProps = {
   open: boolean
@@ -49,7 +52,9 @@ export function ManageCategoriesDialog({
   const [activeTab, setActiveTab] = useState<'income' | 'expense' | 'cleanup'>('income')
   const [incomeCategories, setIncomeCategories] = useState<CategoryItem[]>([])
   const [expenseCategories, setExpenseCategories] = useState<CategoryItem[]>([])
-  const [unlinkedCategories, setUnlinkedCategories] = useState<UnlinkedCategoryItem[]>([])
+  const [healthReport, setHealthReport] = useState<CategoryHealthReport | null>(null)
+  const [isHealthLoading, setIsHealthLoading] = useState(false)
+  const [lowUsageTargets, setLowUsageTargets] = useState<Record<string, string>>({})
   const [newCategoryName, setNewCategoryName] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState('')
@@ -68,23 +73,57 @@ export function ManageCategoriesDialog({
     return () => clearTimeout(timer)
   }, [error])
 
+  const pruneTargetMap = (
+    prev: Record<string, string>,
+    validIds: Set<string>
+  ): Record<string, string> => {
+    const next: Record<string, string> = {}
+    for (const [k, id] of Object.entries(prev)) {
+      if (validIds.has(id)) next[k] = id
+    }
+    return next
+  }
+
+  const loadHealth = useCallback(
+    async (validIdsOverride?: Set<string>) => {
+      setIsHealthLoading(true)
+      try {
+        const health = await getOrganizationCategoryHealth(organizationId)
+        setHealthReport(health)
+        setUnifyTargets((prev) => {
+          const cleaned = validIdsOverride ? pruneTargetMap(prev, validIdsOverride) : prev
+          return { ...health.suggestedUnlinkedTargets, ...cleaned }
+        })
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Failed to analyze category health.')
+      } finally {
+        setIsHealthLoading(false)
+      }
+    },
+    [organizationId]
+  )
+
   const loadCategories = useCallback(async () => {
     setIsLoading(true)
     setError(null)
     try {
-      const [res, unlinked] = await Promise.all([
-        getOrganizationCategoriesByType(organizationId),
-        getUnlinkedTransactionCategories(organizationId),
-      ])
+      const res = await getOrganizationCategoriesByType(organizationId)
       setIncomeCategories(res.income)
       setExpenseCategories(res.expense)
-      setUnlinkedCategories(unlinked)
+
+      const validIds = new Set([...res.income, ...res.expense].map((c) => c.id))
+      setUnifyTargets((prev) => pruneTargetMap(prev, validIds))
+      setLowUsageTargets((prev) => pruneTargetMap(prev, validIds))
+
+      if (activeTab === 'cleanup') {
+        await loadHealth(validIds)
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load categories.')
     } finally {
       setIsLoading(false)
     }
-  }, [organizationId])
+  }, [organizationId, activeTab, loadHealth])
 
   useEffect(() => {
     if (open && organizationId) {
@@ -205,8 +244,30 @@ export function ManageCategoriesDialog({
     })
   }
 
+  const handleDirectMerge = (sourceCategoryId: string, targetCategoryId: string) => {
+    if (!targetCategoryId) return
+    setError(null)
+    startTransition(async () => {
+      const res = await mergeOrganizationCategories(
+        organizationId,
+        { categoryId: sourceCategoryId },
+        targetCategoryId
+      )
+      if (res.error) {
+        setError(res.error)
+      } else {
+        await loadCategories()
+        onCategoriesChanged?.()
+      }
+    })
+  }
+
   const allCategories = [...incomeCategories, ...expenseCategories]
   const currentList = activeTab === 'income' ? incomeCategories : expenseCategories
+  const unlinkedCategories = healthReport?.unlinkedCategories || []
+  const healthIssues = (healthReport?.issues || []).filter((i) => i.kind !== 'unlinked_duplicate')
+  const actionableHealthCount = healthIssues.filter((i) => i.kind !== 'mixed_type').length
+  const cleanupBadgeCount = unlinkedCategories.length + actionableHealthCount
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -272,7 +333,7 @@ export function ManageCategoriesDialog({
             }`}
           >
             <GitMerge className="h-3.5 w-3.5" />
-            <span>Unify ({unlinkedCategories.length})</span>
+            <span>{healthReport ? `Cleanup (${cleanupBadgeCount})` : 'Cleanup'}</span>
           </button>
         </div>
 
@@ -285,67 +346,233 @@ export function ManageCategoriesDialog({
 
         {/* Categories / Cleanup List */}
         <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1 my-2">
-          {isLoading ? (
+          {isLoading || (activeTab === 'cleanup' && isHealthLoading && !healthReport) ? (
             <div className="flex items-center justify-center py-10 text-muted-foreground gap-2 text-sm">
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Loading categories...</span>
+              <span>{activeTab === 'cleanup' ? 'Analyzing categories...' : 'Loading categories...'}</span>
             </div>
           ) : activeTab === 'cleanup' ? (
-            unlinkedCategories.length === 0 ? (
+            unlinkedCategories.length === 0 && healthIssues.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground text-sm">
-                All transaction categories are linked and unified.
+                All categories look clean, linked, and unified.
               </div>
             ) : (
-              unlinkedCategories.map((item) => {
-                const selectedTarget = unifyTargets[item.raw_name] || allCategories[0]?.id || ''
-                return (
-                  <div
-                    key={item.raw_name}
-                    className="flex flex-col gap-2 px-3.5 py-2.5 rounded-xl border border-border/80 bg-card/60"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium truncate">{item.raw_name}</span>
-                      <span className="text-xs text-muted-foreground shrink-0">
-                        {item.count} {item.count === 1 ? 'tx' : 'txs'}
-                      </span>
-                    </div>
-                    {allCategories.length > 0 ? (
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={selectedTarget}
-                          onChange={(e) =>
-                            setUnifyTargets((prev) => ({
-                              ...prev,
-                              [item.raw_name]: e.target.value,
-                            }))
-                          }
-                          className="flex-1 h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+              <div className="space-y-3">
+                {unlinkedCategories.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1">
+                      Unlinked Categories ({unlinkedCategories.length})
+                    </p>
+                    {unlinkedCategories.map((item) => {
+                      const suggestedId = healthReport?.suggestedUnlinkedTargets[item.raw_name]
+                      const selectedTarget =
+                        unifyTargets[item.raw_name] || suggestedId || allCategories[0]?.id || ''
+                      return (
+                        <div
+                          key={item.raw_name}
+                          className="flex flex-col gap-2 px-3.5 py-2.5 rounded-xl border border-border/80 bg-card/60"
                         >
-                          {allCategories.map((target) => (
-                            <option key={target.id} value={target.id}>
-                              {target.display_name || target.normalized_name} ({target.type})
-                            </option>
-                          ))}
-                        </select>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          className="h-8 px-3 text-xs"
-                          onClick={() => handleUnifyRaw(item.raw_name)}
-                          disabled={isPending || !selectedTarget}
-                        >
-                          Unify
-                        </Button>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">
-                        Add an Income or Expense category first to unify into it.
-                      </span>
-                    )}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-sm font-medium truncate">{item.raw_name}</span>
+                              {suggestedId && (
+                                <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded shrink-0">
+                                  Suggested match
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs text-muted-foreground shrink-0">
+                              {item.count} {item.count === 1 ? 'tx' : 'txs'}
+                            </span>
+                          </div>
+                          {allCategories.length > 0 ? (
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={selectedTarget}
+                                onChange={(e) =>
+                                  setUnifyTargets((prev) => ({
+                                    ...prev,
+                                    [item.raw_name]: e.target.value,
+                                  }))
+                                }
+                                className="flex-1 h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                              >
+                                {allCategories.map((target) => (
+                                  <option key={target.id} value={target.id}>
+                                    {target.display_name || target.normalized_name} ({target.type})
+                                  </option>
+                                ))}
+                              </select>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                className="h-8 px-3 text-xs"
+                                onClick={() => handleUnifyRaw(item.raw_name)}
+                                disabled={isPending || !selectedTarget}
+                              >
+                                Unify
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              Add an Income or Expense category first to unify into it.
+                            </span>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
-                )
-              })
+                )}
+
+                {healthIssues.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-1 flex items-center gap-1">
+                      <Sparkles className="h-3 w-3 text-primary" />
+                      Category Health Suggestions ({healthIssues.length})
+                    </p>
+                    {healthIssues.map((issue, idx) => {
+                      if (issue.kind === 'dead_category') {
+                        return (
+                          <div
+                            key={`dead-${issue.categoryId}`}
+                            className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-border/80 bg-card/60"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium truncate">{issue.categoryName}</p>
+                              <p className="text-xs text-muted-foreground">{issue.reason}</p>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-2.5 text-xs text-rose-500 hover:text-rose-400 shrink-0"
+                              onClick={() => handleDelete(issue.categoryId)}
+                              disabled={isPending}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        )
+                      }
+
+                      if (issue.kind === 'overlap_merge') {
+                        return (
+                          <div
+                            key={`overlap-${issue.sourceCategoryId}-${issue.targetCategoryId}`}
+                            className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium truncate">
+                                {issue.sourceCategoryName} ({issue.sourceCount}) →{' '}
+                                {issue.targetCategoryName} ({issue.targetCount})
+                              </p>
+                              <p className="text-xs text-muted-foreground">{issue.reason}</p>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              className="h-8 px-3 text-xs shrink-0"
+                              onClick={() =>
+                                handleDirectMerge(issue.sourceCategoryId, issue.targetCategoryId)
+                              }
+                              disabled={isPending}
+                            >
+                              Merge
+                            </Button>
+                          </div>
+                        )
+                      }
+
+                      if (issue.kind === 'mixed_type') {
+                        return (
+                          <div
+                            key={`mixed-${issue.categoryId}-${idx}`}
+                            className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/5"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium">{issue.categoryName} (Mixed)</p>
+                              <p className="text-xs text-muted-foreground">{issue.reason}</p>
+                            </div>
+                            <Button
+                              asChild
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-2.5 text-xs shrink-0"
+                            >
+                              <Link
+                                href={`/organizations/${organizationId}/records`}
+                                onClick={() => onOpenChange(false)}
+                              >
+                                View in Records
+                              </Link>
+                            </Button>
+                          </div>
+                        )
+                      }
+
+                      if (issue.kind === 'low_usage') {
+                        const targets = allCategories.filter((c) => c.id !== issue.categoryId)
+                        const chosenTarget =
+                          lowUsageTargets[issue.categoryId] ||
+                          issue.suggestedTargetId ||
+                          targets[0]?.id ||
+                          ''
+                        return (
+                          <div
+                            key={`low-${issue.categoryId}`}
+                            className="flex flex-col gap-2 px-3.5 py-2.5 rounded-xl border border-border/80 bg-card/60"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium truncate">
+                                {issue.categoryName} ({issue.txCount}{' '}
+                                {issue.txCount === 1 ? 'tx' : 'txs'})
+                              </p>
+                              <p className="text-xs text-muted-foreground">{issue.reason}</p>
+                            </div>
+                            {targets.length > 0 && (
+                              <div className="flex items-center gap-2">
+                                <select
+                                  value={chosenTarget}
+                                  onChange={(e) =>
+                                    setLowUsageTargets((prev) => ({
+                                      ...prev,
+                                      [issue.categoryId]: e.target.value,
+                                    }))
+                                  }
+                                  className="flex-1 h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                                >
+                                  {targets.map((target) => (
+                                    <option key={target.id} value={target.id}>
+                                      Merge into {target.display_name || target.normalized_name} (
+                                      {target.type})
+                                    </option>
+                                  ))}
+                                </select>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  className="h-8 px-3 text-xs"
+                                  onClick={() =>
+                                    handleDirectMerge(issue.categoryId, chosenTarget)
+                                  }
+                                  disabled={isPending || !chosenTarget}
+                                >
+                                  Merge
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      }
+
+                      return null
+                    })}
+                  </div>
+                )}
+              </div>
             )
           ) : currentList.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground text-sm">
