@@ -3,6 +3,10 @@
 import { createAdminClient } from "@/lib/supabase/server"
 import { authorizeOrgAction } from "@/lib/auth/guards"
 import { getOrganizationCategoriesByType, getOrCreateCategory } from "@/lib/categories"
+import {
+  DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_INCOME_CATEGORIES,
+} from "@/lib/category-constants"
 import { isWalletOrganization } from "@/lib/wallet"
 import { getUserMirrorableWalletAccounts } from "@/lib/wallet-accounts"
 import { getUserWalletId } from "@/lib/wallet-server"
@@ -27,6 +31,7 @@ export type SplitTransactionInfo = {
   occurred_at: string
   is_initial: boolean
   hasMirroredTransfer: boolean
+  fundedBySelf: boolean
 }
 
 export type BulkImportContext = {
@@ -57,9 +62,12 @@ function isMissingRulesTableError(err: { code?: string; message?: string } | nul
 export async function fetchBulkImportContext(
   organizationId: string,
   splitTxId?: string
-): Promise<BulkImportContext | { error: string }> {
+): Promise<
+  | BulkImportContext
+  | { error: string; code?: "FORBIDDEN" | "WALLET_NOT_SUPPORTED" | "NOT_FOUND" }
+> {
   if (!organizationId) {
-    return { error: "Organization is required" }
+    return { error: "Organization is required", code: "NOT_FOUND" }
   }
 
   const auth = await authorizeOrgAction(
@@ -68,10 +76,10 @@ export async function fetchBulkImportContext(
     "Only organization owners and admins can use bulk import"
   )
   if ("error" in auth) {
-    return auth
+    return { error: auth.error, code: "FORBIDDEN" }
   }
 
-  const { membership } = auth
+  const { user, membership } = auth
   const admin = createAdminClient()
 
   const { data: org, error: orgError } = await admin
@@ -81,11 +89,14 @@ export async function fetchBulkImportContext(
     .maybeSingle()
 
   if (orgError || !org) {
-    return { error: "Organization not found" }
+    return { error: "Organization not found", code: "NOT_FOUND" }
   }
 
   if (isWalletOrganization(org.description)) {
-    return { error: "Bulk import is only available for organizations" }
+    return {
+      error: "Bulk import is only available for organizations",
+      code: "WALLET_NOT_SUPPORTED",
+    }
   }
 
   const [catRes, rulesRes, historyRes, mirrorContext] = await Promise.all([
@@ -133,7 +144,9 @@ export async function fetchBulkImportContext(
     const [{ data: txRow, error: txErr }, { count: mirrorCount }] = await Promise.all([
       admin
         .from("transactions")
-        .select("id, organization_id, type, amount, description, category, occurred_at, is_initial")
+        .select(
+          "id, organization_id, type, amount, description, category, occurred_at, is_initial, funded_by_user_id"
+        )
         .eq("id", splitTxId)
         .eq("organization_id", organizationId)
         .maybeSingle(),
@@ -159,17 +172,21 @@ export async function fetchBulkImportContext(
         occurred_at: txRow.occurred_at,
         is_initial: Boolean(txRow.is_initial),
         hasMirroredTransfer: (mirrorCount ?? 0) > 0,
+        fundedBySelf: txRow.funded_by_user_id === user.id,
       }
     }
   }
+
+  const incomeCategories = catRes.income.map((c) => c.display_name || c.normalized_name)
+  const expenseCategories = catRes.expense.map((c) => c.display_name || c.normalized_name)
 
   return {
     organizationId,
     organizationName: org.name,
     currency: org.currency || "USD",
     categories: {
-      income: catRes.income.map((c) => c.display_name || c.normalized_name),
-      expense: catRes.expense.map((c) => c.display_name || c.normalized_name),
+      income: incomeCategories.length > 0 ? incomeCategories : DEFAULT_INCOME_CATEGORIES,
+      expense: expenseCategories.length > 0 ? expenseCategories : DEFAULT_EXPENSE_CATEGORIES,
     },
     savedRules,
     rulesTableAvailable,
@@ -281,7 +298,6 @@ export async function commitBulkTransactions(input: {
   items: BulkCommitItemInput[]
   mirrorWalletAccountId?: string | null
   replaceTransactionId?: string | null
-  newRules?: Array<{ keyword: string; categoryName: string; txType: "income" | "expense" }>
 }): Promise<{
   success?: boolean
   insertedCount?: number
@@ -289,7 +305,7 @@ export async function commitBulkTransactions(input: {
   replacedOriginal?: boolean
   error?: string
 }> {
-  const { organizationId, items, mirrorWalletAccountId, replaceTransactionId, newRules } = input
+  const { organizationId, items, mirrorWalletAccountId, replaceTransactionId } = input
 
   if (!organizationId) {
     return { error: "Organization is required" }
@@ -364,11 +380,13 @@ export async function commitBulkTransactions(input: {
 
   // Validate split/replace target if provided
   let originalHadMirror = false
+  let effectiveFundedByUserId: string | null = user.id
+  let effectiveIsInitial = false
   if (replaceTransactionId) {
     const [{ data: existingTx, error: txErr }, { count: mirrorCount }] = await Promise.all([
       admin
         .from("transactions")
-        .select("id, organization_id, is_initial, type")
+        .select("id, organization_id, is_initial, type, funded_by_user_id")
         .eq("id", replaceTransactionId)
         .eq("organization_id", organizationId)
         .maybeSingle(),
@@ -388,12 +406,19 @@ export async function commitBulkTransactions(input: {
       return { error: "Only organization owners can replace initial transactions" }
     }
     originalHadMirror = (mirrorCount ?? 0) > 0
+    effectiveFundedByUserId = existingTx.funded_by_user_id ?? null
+    effectiveIsInitial = Boolean(existingTx.is_initial)
   }
 
   // Validate optional wallet mirror target
   const normalizedMirrorId = mirrorWalletAccountId?.trim() || null
   let mirrorTarget: ResolvedMirrorTarget | null = null
   if (normalizedMirrorId) {
+    if (effectiveFundedByUserId !== user.id) {
+      return {
+        error: "You can only mirror transactions held or paid by yourself to your personal wallet",
+      }
+    }
     const targetRes = await resolveMirrorTarget(
       admin,
       organizationId,
@@ -434,9 +459,9 @@ export async function commitBulkTransactions(input: {
       category_id: categoryId,
       occurred_at: item.occurredAtIso,
       funded_by_type: item.txType === "expense_personal" ? ("personal" as const) : ("business" as const),
-      funded_by_user_id: user.id,
+      funded_by_user_id: effectiveFundedByUserId,
       updated_by_user_id: user.id,
-      is_initial: false,
+      is_initial: effectiveIsInitial,
     }
   })
 
@@ -480,37 +505,24 @@ export async function commitBulkTransactions(input: {
   }
 
   if (replaceTransactionId) {
-    const { error: deleteOrigErr } = await admin
+    const { data: deletedOrig, error: deleteOrigErr } = await admin
       .from("transactions")
       .delete()
       .eq("id", replaceTransactionId)
       .eq("organization_id", organizationId)
+      .select("id")
 
-    if (deleteOrigErr) {
-      console.error("[BULK_IMPORT] Failed to delete replaced transaction", deleteOrigErr.message)
+    if (deleteOrigErr || !deletedOrig || deletedOrig.length === 0) {
+      console.error(
+        "[BULK_IMPORT] Failed to delete replaced transaction",
+        deleteOrigErr?.message ?? "0 rows deleted"
+      )
       await admin.from("transactions").delete().in("id", insertedIds)
       return {
-        error: "New items failed to replace the original transaction. No changes were kept.",
+        error: deleteOrigErr
+          ? "New items failed to replace the original transaction. No changes were kept."
+          : "Original transaction was already deleted or replaced. No changes were kept.",
       }
-    }
-  }
-
-  // Best-effort save of any queued inline rules
-  if (newRules && newRules.length > 0) {
-    const ruleRows = newRules
-      .map((r) => ({
-        organization_id: organizationId,
-        keyword: r.keyword.trim().toLowerCase(),
-        category_name: r.categoryName.trim(),
-        tx_type: r.txType,
-        created_by: user.id,
-      }))
-      .filter((r) => r.keyword && r.category_name)
-
-    if (ruleRows.length > 0) {
-      await admin
-        .from("category_keyword_rules")
-        .upsert(ruleRows, { onConflict: "organization_id,tx_type,keyword" })
     }
   }
 

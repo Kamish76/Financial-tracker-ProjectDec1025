@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useTransition } from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -40,6 +40,7 @@ import {
 } from '@/lib/utils'
 import { parseBulkBillText } from '@/lib/bulk-import/parser'
 import {
+  prepareHistorySamples,
   suggestCategory,
   tokenizeDescription,
   type CategoryRule,
@@ -63,7 +64,7 @@ type StagedRow = {
   occurredDate: string
   txType: BulkImportTxType
   category: string
-  suggestionSource: CategorySuggestion['source']
+  suggestionSource: CategorySuggestion['source'] | 'manual'
   matchedOn?: string
   isAdjustment?: boolean
 }
@@ -94,7 +95,10 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     rulesTableAvailable,
   } = initialContext
 
-  const todayStr = useMemo(() => formatLocalDateInput(new Date().toISOString()), [])
+  const preparedHistory = useMemo(
+    () => prepareHistorySamples(historySamples),
+    [historySamples]
+  )
 
   const [savedRules, setSavedRules] = useState<SavedRule[]>(initialContext.savedRules)
   const [rulesDialogOpen, setRulesDialogOpen] = useState(false)
@@ -114,12 +118,18 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
   const [defaultTxType, setDefaultTxType] = useState<BulkImportTxType>(
     () => splitTx?.type || 'expense_business'
   )
-  const [defaultDate, setDefaultDate] = useState<string>(() =>
-    splitTx ? formatLocalDateInput(splitTx.occurred_at) : todayStr
-  )
+  const [defaultDate, setDefaultDate] = useState<string>('')
   const [descriptionPrefix, setDescriptionPrefix] = useState<string>('')
   const [mirrorWalletAccountId, setMirrorWalletAccountId] = useState<string>('')
   const [replaceOriginal, setReplaceOriginal] = useState<boolean>(Boolean(splitTx))
+
+  useEffect(() => {
+    setDefaultDate(
+      splitTx
+        ? formatLocalDateInput(splitTx.occurred_at)
+        : formatLocalDateInput(new Date().toISOString())
+    )
+  }, [splitTx])
 
   // Staged rows
   const [rows, setRows] = useState<StagedRow[]>([])
@@ -153,7 +163,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     const suggestion = suggestCategory(item.description, {
       orgCategories: orgCatList,
       savedRules: rulesOverride,
-      historySamples,
+      historySamples: preparedHistory,
       txKind: kind,
     })
 
@@ -162,7 +172,8 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       included: true,
       description: item.description,
       amount: String(item.amount),
-      occurredDate: item.occurredDate || defaultDate || todayStr,
+      occurredDate:
+        item.occurredDate || defaultDate || formatLocalDateInput(new Date().toISOString()),
       txType: defaultTxType,
       category: suggestion.category,
       suggestionSource: suggestion.source,
@@ -177,7 +188,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     const result = parseBulkBillText(textToParse)
     setParseWarnings(result.warnings)
 
-    if (result.detectedTotal !== null && !expectedTotalInput.trim()) {
+    if (result.detectedTotal !== null && ((mode === 'replace' && !splitTx) || !expectedTotalInput.trim())) {
       setExpectedTotalInput(String(result.detectedTotal))
     }
 
@@ -234,7 +245,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     setSavedRules(nextRules)
     setRows((prev) =>
       prev.map((row) => {
-        if (row.category.trim() && row.suggestionSource === 'none') {
+        if (row.suggestionSource === 'manual') {
           return row
         }
         const kind = row.txType === 'income' ? 'income' : 'expense'
@@ -242,7 +253,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         const suggestion = suggestCategory(row.description, {
           orgCategories: orgCatList,
           savedRules: nextRules,
-          historySamples,
+          historySamples: preparedHistory,
           txKind: kind,
         })
         if (suggestion.category) {
@@ -256,6 +267,37 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         return row
       })
     )
+  }
+
+  const withUpdatedTxType = (row: StagedRow, nextType: BulkImportTxType): StagedRow => {
+    const prevIsIncome = row.txType === 'income'
+    const nextIsIncome = nextType === 'income'
+    if (prevIsIncome === nextIsIncome) {
+      return { ...row, txType: nextType }
+    }
+
+    const nextKind = nextIsIncome ? 'income' : 'expense'
+    const targetList = nextIsIncome ? categories.income : categories.expense
+    const matchesTarget = targetList.some(
+      (c) => c.trim().toLowerCase() === row.category.trim().toLowerCase()
+    )
+    if (matchesTarget) {
+      return { ...row, txType: nextType }
+    }
+
+    const suggestion = suggestCategory(row.description, {
+      orgCategories: targetList,
+      savedRules,
+      historySamples: preparedHistory,
+      txKind: nextKind,
+    })
+    return {
+      ...row,
+      txType: nextType,
+      category: suggestion.category,
+      suggestionSource: suggestion.source,
+      matchedOn: suggestion.matchedOn,
+    }
   }
 
   const updateRow = (id: string, patch: Partial<StagedRow>) => {
@@ -338,7 +380,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         included: true,
         description: preset?.description || '',
         amount: preset?.amount || '',
-        occurredDate: defaultDate || todayStr,
+        occurredDate: defaultDate || formatLocalDateInput(new Date().toISOString()),
         txType: defaultTxType,
         category: preset?.category || '',
         suggestionSource: preset?.category ? 'builtin' : 'none',
@@ -394,7 +436,10 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       const res = await commitBulkTransactions({
         organizationId,
         items: payloadItems,
-        mirrorWalletAccountId: mirrorWalletAccountId || undefined,
+        mirrorWalletAccountId:
+          splitTx && replaceOriginal && !splitTx.fundedBySelf
+            ? undefined
+            : mirrorWalletAccountId || undefined,
         replaceTransactionId: splitTx && replaceOriginal ? splitTx.id : undefined,
       })
 
@@ -462,7 +507,8 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                 <Badge variant="secondary">{formatCurrency(splitTx.amount, currency)}</Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Original: <span className="font-medium text-foreground">{splitTx.description || 'No description'}</span> · {formatLocalDateInput(splitTx.occurred_at)}
+                Original: <span className="font-medium text-foreground">{splitTx.description || 'No description'}</span> ·{' '}
+                <span suppressHydrationWarning>{formatLocalDateInput(splitTx.occurred_at)}</span>
                 {splitTx.hasMirroredTransfer && ' · Linked wallet mirror will be replaced if confirmed'}
               </p>
             </div>
@@ -610,7 +656,10 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                   accept="image/*"
                   multiple
                   disabled={isOcrRunning}
-                  onChange={(e) => handleOcrFiles(e.target.files)}
+                  onChange={(e) => {
+                    handleOcrFiles(e.target.files)
+                    e.target.value = ''
+                  }}
                   className="hidden"
                 />
               </label>
@@ -711,7 +760,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                   variant="outline"
                   size="sm"
                   onClick={() =>
-                    setRows((prev) => prev.map((r) => ({ ...r, txType: defaultTxType })))
+                    setRows((prev) => prev.map((r) => withUpdatedTxType(r, defaultTxType)))
                   }
                   title="Apply default type to all rows"
                 >
@@ -754,7 +803,9 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
             />
           </div>
 
-          {mirrorContext && mirrorContext.accounts.length > 0 && (
+          {mirrorContext &&
+            mirrorContext.accounts.length > 0 &&
+            !(splitTx && replaceOriginal && !splitTx.fundedBySelf) && (
             <div className="space-y-1.5">
               <Label className="text-xs flex items-center gap-1">
                 <Wallet className="h-3.5 w-3.5" />
@@ -893,7 +944,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                   setRows((prev) =>
                     prev.map((r) =>
                       r.included
-                        ? { ...r, category: bulkCategory, suggestionSource: 'rule' }
+                        ? { ...r, category: bulkCategory, suggestionSource: 'manual' }
                         : r
                     )
                   )
@@ -922,7 +973,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                 className="h-8 text-xs"
                 onClick={() =>
                   setRows((prev) =>
-                    prev.map((r) => (r.included ? { ...r, txType: bulkType } : r))
+                    prev.map((r) => (r.included ? withUpdatedTxType(r, bulkType) : r))
                   )
                 }
               >
@@ -1043,11 +1094,11 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                               }
                               onValueChange={(val) => {
                                 if (val === '__custom__') {
-                                  updateRow(row.id, { category: '' })
+                                  updateRow(row.id, { category: '', suggestionSource: 'none' })
                                 } else {
                                   updateRow(row.id, {
                                     category: val,
-                                    suggestionSource: 'rule',
+                                    suggestionSource: 'manual',
                                   })
                                 }
                               }}
@@ -1079,7 +1130,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                                 Auto
                               </Badge>
                             )}
-                            {(!row.category.trim() || row.suggestionSource === 'none') && (
+                            {!row.category.trim() && (
                               <Badge
                                 variant="outline"
                                 className="text-[10px] border-amber-400 text-amber-700 dark:text-amber-300 shrink-0"
@@ -1094,7 +1145,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                               onChange={(e) =>
                                 updateRow(row.id, {
                                   category: e.target.value,
-                                  suggestionSource: e.target.value.trim() ? 'rule' : 'none',
+                                  suggestionSource: e.target.value.trim() ? 'manual' : 'none',
                                 })
                               }
                               placeholder="Type custom category..."
@@ -1107,7 +1158,13 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
                           <Select
                             value={row.txType}
                             onValueChange={(v) =>
-                              updateRow(row.id, { txType: v as BulkImportTxType })
+                              setRows((prev) =>
+                                prev.map((item) =>
+                                  item.id === row.id
+                                    ? withUpdatedTxType(item, v as BulkImportTxType)
+                                    : item
+                                )
+                              )
                             }
                           >
                             <SelectTrigger className="h-8 text-xs">
