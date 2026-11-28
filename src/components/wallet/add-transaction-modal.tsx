@@ -186,13 +186,12 @@ export function AddTransactionModal({
       } else if (tab === 'income') {
         setCategory(orgCategories.income[0] || 'Salary')
       }
-      if (initialAccountId && tabAccounts.some((a) => a.id === initialAccountId)) {
-        setSelectedAccountId(initialAccountId)
-      } else if (tabAccounts.length > 0) {
-        setSelectedAccountId(tabAccounts[0].id)
-      } else {
-        setSelectedAccountId('')
-      }
+      const nextSelectedId =
+        initialAccountId && tabAccounts.some((a) => a.id === initialAccountId)
+          ? initialAccountId
+          : tabAccounts[0]?.id || ''
+      setSelectedAccountId(nextSelectedId)
+      setTransferToAccountId(accounts.find((a) => a.id !== nextSelectedId)?.id || '')
       setTxDate(formatLocalDateInput(new Date().toISOString()))
       setTxTime(new Date().toTimeString().split(' ')[0].substring(0, 5))
     }
