@@ -11,6 +11,7 @@ import {
   getUserMirrorableWalletAccounts,
   updateWalletAccount,
 } from '@/lib/wallet-accounts'
+import { sortAccountsByUsage } from '@/lib/wallet-types'
 import { addWalletTransaction } from '@/lib/wallet-transactions'
 import {
   createTransaction,
@@ -116,6 +117,88 @@ describe('Linked Organization Withholding Sub-Account', () => {
     expect(linked?.current_balance).toBeCloseTo(-24013.99, 2)
     expect(linked?.starting_value).toBe(-27025)
     expect(linked?.linked_org_name).toBe('KYUBI')
+  })
+
+  it('orders accounts by active status, then transaction count descending, then name', () => {
+    const sorted = sortAccountsByUsage([
+      { id: 'a1', name: 'Savings', is_active: true, transaction_count: 2 },
+      { id: 'a2', name: 'Archived Heavy', is_active: false, transaction_count: 50 },
+      { id: 'a3', name: 'maya', is_active: true, transaction_count: 8 },
+      { id: 'a4', name: 'Cash', is_active: true, transaction_count: 8 },
+    ])
+    expect(sorted.map((a) => a.id)).toEqual(['a4', 'a3', 'a1', 'a2'])
+  })
+
+  it('returns getAccountsWithBalances sorted by transaction usage frequency', async () => {
+    const accountsRows = [
+      {
+        id: 'acc-low',
+        organization_id: walletOrgId,
+        name: 'Alpha Bank',
+        starting_value: 100,
+        is_active: true,
+        linked_org_id: null,
+        linked_org_balance: null,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'acc-high',
+        organization_id: walletOrgId,
+        name: 'Zeta Cash',
+        starting_value: 200,
+        is_active: true,
+        linked_org_id: null,
+        linked_org_balance: null,
+        created_at: '2026-01-02T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+      },
+      {
+        id: 'acc-archived',
+        organization_id: walletOrgId,
+        name: 'Archived High',
+        starting_value: 0,
+        is_active: false,
+        linked_org_id: null,
+        linked_org_balance: null,
+        created_at: '2026-01-03T00:00:00Z',
+        updated_at: '2026-01-03T00:00:00Z',
+      },
+    ]
+
+    const walletTxRows = [
+      { id: 't1', account_id: 'acc-high', transfer_to_account_id: null, type: 'expense_personal', amount: 10 },
+      { id: 't2', account_id: 'acc-low', transfer_to_account_id: 'acc-high', type: 'transfer', amount: 20 },
+      { id: 't3', account_id: 'acc-archived', transfer_to_account_id: null, type: 'income', amount: 50 },
+      { id: 't4', account_id: 'acc-archived', transfer_to_account_id: null, type: 'income', amount: 50 },
+      { id: 't5', account_id: 'acc-archived', transfer_to_account_id: null, type: 'income', amount: 50 },
+    ]
+
+    vi.spyOn(supabaseServer, 'createAdminClient').mockImplementation(() => {
+      return {
+        from: (table: string) => {
+          const builder: Record<string, unknown> = {
+            select: () => builder,
+            eq: () => builder,
+            in: () => builder,
+            or: () => builder,
+            order: () => builder,
+            limit: () => builder,
+            then: (resolve: (v: unknown) => unknown) => {
+              if (table === 'wallet_accounts') return resolve({ data: accountsRows, error: null })
+              if (table === 'transactions') return resolve({ data: walletTxRows, error: null })
+              return resolve({ data: [], error: null })
+            },
+          }
+          return builder
+        },
+      } as unknown as ReturnType<typeof supabaseServer.createAdminClient>
+    })
+
+    const result = await getAccountsWithBalances(walletOrgId, true)
+    expect(result.map((a) => a.id)).toEqual(['acc-high', 'acc-low', 'acc-archived'])
+    expect(result[0].transaction_count).toBe(2)
+    expect(result[1].transaction_count).toBe(1)
   })
 
   it('blocks direct income/expense on linked accounts in addWalletTransaction and createTransaction, but allows editing notes on existing linked txs', async () => {
