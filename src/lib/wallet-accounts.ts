@@ -6,11 +6,12 @@ import { isWalletOrganization } from '@/lib/wallet'
 import { getUserWalletId } from '@/lib/wallet-server'
 import { revalidatePath } from 'next/cache'
 
-import type {
-  WalletAccount,
-  AccountWithBalance,
-  LinkableOrganization,
-  MirrorWalletContext,
+import {
+  sortAccountsByUsage,
+  type WalletAccount,
+  type AccountWithBalance,
+  type LinkableOrganization,
+  type MirrorWalletContext,
 } from './wallet-types'
 
 function sanitizePostgrestFilter(term: string): string {
@@ -177,7 +178,7 @@ export async function getAccountsWithBalances(
 
   const txList = transactions || []
 
-  return accounts.map((acc) => {
+  const accountsWithBalances = accounts.map((acc) => {
     let current_balance = acc.starting_value
     let transaction_count = 0
 
@@ -210,6 +211,8 @@ export async function getAccountsWithBalances(
       transaction_count,
     }
   })
+
+  return sortAccountsByUsage(accountsWithBalances)
 }
 
 export async function getUserMirrorableWalletAccounts(

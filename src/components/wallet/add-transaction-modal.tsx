@@ -188,9 +188,9 @@ export function AddTransactionModal({
       }
       if (initialAccountId && tabAccounts.some((a) => a.id === initialAccountId)) {
         setSelectedAccountId(initialAccountId)
-      } else if (tabAccounts.length > 0 && !tabAccounts.some((a) => a.id === selectedAccountId)) {
+      } else if (tabAccounts.length > 0) {
         setSelectedAccountId(tabAccounts[0].id)
-      } else if (tabAccounts.length === 0) {
+      } else {
         setSelectedAccountId('')
       }
       setTxDate(formatLocalDateInput(new Date().toISOString()))
