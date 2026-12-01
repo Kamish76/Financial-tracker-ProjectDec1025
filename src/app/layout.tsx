@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://orgfinance.studio402.de"),
   title: "OrgFinance",
   description: "Multi-tenant financial tracker",
 };
