@@ -7,6 +7,7 @@ const publicRoutes = [
   '/auth',
   '/auth/callback',
   '/privacy',
+  '/terms',
   '/delete-account',
   '/account-deletion',
   '/api/health-check',

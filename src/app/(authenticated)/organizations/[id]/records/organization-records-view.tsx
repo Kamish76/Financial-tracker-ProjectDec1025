@@ -1,8 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { Search, Filter, X, ArrowLeft } from "lucide-react"
+import { Search, Filter, X, ArrowLeft, ListPlus } from "lucide-react"
 import {
   fetchTransactionsWithFilters,
   fetchTransactionAggregates,
@@ -258,9 +259,19 @@ export function OrganizationRecordsView({ currency, userRole }: RecordsPageConte
         </Button>
       </div>
 
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">Transaction Records</h1>
-        <p className="text-muted-foreground mt-1">View, search, and manage all transactions</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Transaction Records</h1>
+          <p className="text-muted-foreground mt-1">View, search, and manage all transactions</p>
+        </div>
+        {(userRole === "owner" || userRole === "admin") && (
+          <Button asChild variant="outline" size="sm" className="gap-2 self-start sm:self-auto">
+            <Link href={`/organizations/${organizationId}/bulk-import`}>
+              <ListPlus className="h-4 w-4" />
+              Bulk Import
+            </Link>
+          </Button>
+        )}
       </div>
 
       {/* Filtered Stats Card */}

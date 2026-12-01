@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import Link from "next/link"
 import { deleteTransaction } from "../actions"
 import {
   Dialog,
@@ -214,6 +215,16 @@ export function TransactionsList({
                           <DropdownMenuItem onClick={() => onEdit(tx)}>
                             Edit
                           </DropdownMenuItem>
+                          {!isWallet &&
+                            (tx.type === "expense_business" ||
+                              tx.type === "expense_personal" ||
+                              tx.type === "income") && (
+                              <DropdownMenuItem asChild>
+                                <Link href={`/organizations/${organizationId}/bulk-import?splitTxId=${tx.id}`}>
+                                  Itemize / Split
+                                </Link>
+                              </DropdownMenuItem>
+                            )}
                           <DropdownMenuItem 
                             onClick={() => setTransactionToDelete(tx)}
                             className="text-red-600 focus:text-red-600 focus:bg-red-100 dark:focus:bg-red-950"

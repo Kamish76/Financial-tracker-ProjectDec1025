@@ -3,7 +3,11 @@
 import { createAdminClient } from "@/lib/supabase/server"
 import { getOrCreateCategory } from "@/lib/categories"
 import { authorizeOrgAction } from "@/lib/auth/guards"
-import { getUserWalletId } from "@/lib/wallet-server"
+import {
+  resolveMirrorTarget,
+  createMirroredWalletTransfer,
+  type ResolvedMirrorTarget,
+} from "@/lib/org-mirror"
 import {
   revalidateOrganizationSections,
 } from "@/lib/revalidation"
@@ -30,104 +34,6 @@ async function verifyActiveOrgMember(
     return { error: notFoundError }
   }
   return null
-}
-
-interface ResolvedMirrorTarget {
-  walletOrgId: string
-  linkedAccountId: string
-  targetAccountId: string
-  orgName: string
-}
-
-async function resolveMirrorTarget(
-  admin: OrgClient,
-  organizationId: string,
-  userId: string,
-  mirrorWalletAccountId: string
-): Promise<ResolvedMirrorTarget | { error: string }> {
-  const walletOrgId = await getUserWalletId(userId)
-  if (!walletOrgId || walletOrgId === organizationId) {
-    return { error: "Personal wallet not found for mirroring" }
-  }
-
-  const [{ data: walletAccounts, error: accError }, { data: orgData }] = await Promise.all([
-    admin
-      .from("wallet_accounts")
-      .select("id, name, is_active, linked_org_id")
-      .eq("organization_id", walletOrgId)
-      .eq("is_active", true),
-    admin.from("organizations").select("name").eq("id", organizationId).maybeSingle(),
-  ])
-
-  const linkedAccount = (walletAccounts || []).find((a) => a.linked_org_id === organizationId)
-  const targetAccount = (walletAccounts || []).find(
-    (a) => a.id === mirrorWalletAccountId && !a.linked_org_id
-  )
-
-  if (accError || !linkedAccount || !targetAccount) {
-    return {
-      error:
-        "Selected wallet sub-account is invalid or this organization is not linked to an active wallet sub-account",
-    }
-  }
-
-  return {
-    walletOrgId,
-    linkedAccountId: linkedAccount.id,
-    targetAccountId: targetAccount.id,
-    orgName: orgData?.name?.trim() || "Org",
-  }
-}
-
-async function createMirroredWalletTransfer(params: {
-  admin: OrgClient
-  target: ResolvedMirrorTarget
-  userId: string
-  orgTxId: string
-  txType: 'income' | 'expense_business'
-  amount: number
-  description?: string | null
-  occurredAtIso: string
-}): Promise<{ mirroredTransferId?: string; walletOrgId?: string; error?: string }> {
-  const { admin, target, userId, orgTxId, txType, amount, description, occurredAtIso } = params
-
-  const fromAccountId =
-    txType === "income" ? target.linkedAccountId : target.targetAccountId
-  const toAccountId =
-    txType === "income" ? target.targetAccountId : target.linkedAccountId
-
-  const prefix = `[${target.orgName}]`
-  const fallbackLabel = txType === "income" ? "Income" : "Business expense"
-  const mirrorDesc = description?.trim() ? `${prefix} ${description.trim()}` : `${prefix} ${fallbackLabel}`
-
-  const { data: mirrorTx, error: mirrorError } = await admin
-    .from("transactions")
-    .insert({
-      organization_id: target.walletOrgId,
-      user_id: userId,
-      type: "transfer",
-      amount,
-      account_id: fromAccountId,
-      transfer_to_account_id: toAccountId,
-      category: "Transfer",
-      description: mirrorDesc,
-      occurred_at: occurredAtIso,
-      funded_by_type: "personal",
-      funded_by_user_id: userId,
-      updated_by_user_id: userId,
-      is_initial: false,
-      mirrored_from_tx_id: orgTxId,
-    })
-    .select("id")
-    .single()
-
-  if (mirrorError || !mirrorTx) {
-    console.error("[AUTO_MIRROR] Transfer insert failed", mirrorError?.message)
-    return { error: "Unable to create mirrored wallet transfer" }
-  }
-
-  revalidateOrganizationSections(target.walletOrgId, ["records", "accounts"])
-  return { mirroredTransferId: mirrorTx.id, walletOrgId: target.walletOrgId }
 }
 
 interface InsertOrgTransactionParams {
