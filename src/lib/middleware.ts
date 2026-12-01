@@ -21,6 +21,16 @@ const authRoutes = [
 // Strict static asset file extension whitelist
 const STATIC_ASSET_REGEX = /\.(ico|png|jpg|jpeg|svg|css|js|webp|woff|woff2|ttf|eot)$/i
 
+// Exact SEO & verification paths that bypass auth without opening arbitrary .html/.xml/.txt routes
+const SEO_PUBLIC_PATHS = new Set([
+  '/google6ea4dd9211964129.html',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/manifest.webmanifest',
+  '/opengraph-image',
+  '/twitter-image',
+])
+
 export async function updateSession(request: NextRequest) {
   const supabaseResponse = NextResponse.next({
     request,
@@ -28,9 +38,12 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
 
-  // Allow framework assets and public files through without auth checks.
-  // Fix dot-path bypass: Only match framework routes and whitelisted static extensions.
-  if (pathname.startsWith('/_next/') || STATIC_ASSET_REGEX.test(pathname)) {
+  // Allow framework assets, public SEO/verification endpoints, and whitelisted static extensions through without auth checks.
+  if (
+    pathname.startsWith('/_next/') ||
+    STATIC_ASSET_REGEX.test(pathname) ||
+    SEO_PUBLIC_PATHS.has(pathname)
+  ) {
     return supabaseResponse
   }
 
