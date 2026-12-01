@@ -3,9 +3,13 @@ import { redirect } from "next/navigation";
 import { getAuthContext } from "@/lib/auth/server-context";
 
 export const metadata: Metadata = {
-  title: "Account & Data Deletion | OrgFinance",
+  title: "Account & Data Deletion",
   description:
     "Request permanent deletion of your OrgFinance account, personal wallet data, and organization associations in compliance with GDPR, CCPA, and App Store guidelines.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default async function AccountDeletionPage() {

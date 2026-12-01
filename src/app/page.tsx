@@ -2,10 +2,44 @@ import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { Hero } from "@/components/hero";
 import { Features } from "@/components/features";
+import {
+  buildPageMetadata,
+  DEFAULT_DESCRIPTION,
+  SITE_NAME,
+  SITE_URL,
+} from "@/lib/seo";
+
+export const metadata = buildPageMetadata({
+  path: "/",
+});
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: SITE_NAME,
+  applicationCategory: "FinanceApplication",
+  operatingSystem: "Web",
+  url: SITE_URL,
+  description: DEFAULT_DESCRIPTION,
+  publisher: {
+    "@type": "Organization",
+    name: "Studio 402",
+    url: "https://studio402.de",
+  },
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "USD",
+  },
+};
 
 export default function Home() {
   return (
     <div className="relative min-h-screen flex flex-col bg-background text-foreground selection:bg-accent/20">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
       {/* Subtle ambient radial glow for depth in both light and dark modes */}
       <div
         aria-hidden="true"

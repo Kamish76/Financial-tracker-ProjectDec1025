@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Terms of Service | OrgFinance",
+export const metadata = buildPageMetadata({
+  title: "Terms of Service",
   description:
     "Terms of Service governing the use of OrgFinance web platform and the OrgWallet companion mobile application.",
-};
+  path: "/terms",
+});
 
 const sections = [
   {

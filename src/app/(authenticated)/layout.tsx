@@ -1,9 +1,17 @@
+import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { SidebarProvider, SidebarInset, SidebarTrigger } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/app-sidebar'
 import { Separator } from '@/components/ui/separator'
 import { requireUser } from '@/lib/auth/guards'
 import { getUserWalletId } from '@/lib/wallet-server'
+
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+}
 
 export default async function AuthenticatedLayout({
   children,

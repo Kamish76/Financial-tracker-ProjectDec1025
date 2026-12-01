@@ -1,10 +1,35 @@
 import type { Metadata } from "next";
+import {
+  buildSocialMetadata,
+  DEFAULT_DESCRIPTION,
+  DEFAULT_TITLE,
+  SITE_NAME,
+  SITE_URL,
+} from "@/lib/seo";
 import "./globals.css";
 
+// Omit `alternates.canonical` and `robots` in root layout so subpages don't canonicalize to `/`
+// and 404 responses don't emit conflicting `<meta name="robots">` tags.
 export const metadata: Metadata = {
-  metadataBase: new URL("https://orgfinance.studio402.de"),
-  title: "OrgFinance",
-  description: "Multi-tenant financial tracker",
+  metadataBase: new URL(SITE_URL),
+  applicationName: SITE_NAME,
+  title: {
+    default: DEFAULT_TITLE,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: DEFAULT_DESCRIPTION,
+  keywords: [
+    "organization finance tracker",
+    "multi-tenant accounting",
+    "club treasury tracker",
+    "member reimbursements",
+    "personal wallet tracker",
+    "expense tracker",
+    "OrgFinance",
+  ],
+  authors: [{ name: "Studio 402", url: "https://studio402.de" }],
+  creator: "Studio 402",
+  ...buildSocialMetadata(DEFAULT_TITLE, DEFAULT_DESCRIPTION, SITE_URL),
 };
 
 const initialThemeScript = `(() => {
