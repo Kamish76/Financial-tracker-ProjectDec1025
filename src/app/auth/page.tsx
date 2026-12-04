@@ -100,7 +100,6 @@ function AuthForm() {
 
       setSuccessMessage("Account created! Check your email to verify, then sign in.");
       setStatus("idle");
-      setEmail("");
       setPassword("");
       setMode("signin");
       return;
@@ -322,7 +321,7 @@ function AuthForm() {
                     aria-hidden
                   />
                 </Button>
-                {mode === "signin" && (
+                {mode !== "reset" && (
                   <Button
                     type="button"
                     variant="outline"

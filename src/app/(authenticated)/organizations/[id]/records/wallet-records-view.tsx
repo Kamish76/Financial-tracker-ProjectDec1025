@@ -337,7 +337,7 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
 
       {/* Search Bar */}
       <div className="relative">
-        <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+        <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
         <Input
           placeholder="Search by notes or category..."
           value={searchText}
@@ -514,14 +514,21 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
           currency={currency}
           onEdit={handleEdit}
           onDelete={handleEditSave}
+          hasActiveFilters={activeFilters.length > 0}
+          onClearFilters={clearAllFilters}
+          onAddTransaction={
+            walletSummary?.accounts && walletSummary.accounts.length > 0
+              ? () => setIsAddModalOpen(true)
+              : undefined
+          }
         />
       )}
 
       {/* Infinite scroll target */}
       <div ref={observerTarget} className="h-8 flex items-center justify-center">
-        {isLoading && <div className="text-sm text-gray-500">Loading...</div>}
+        {isLoading && <div className="text-sm text-muted-foreground">Loading...</div>}
         {!hasMore && transactions.length > 0 && (
-          <div className="text-sm text-gray-500">No more transactions</div>
+          <div className="text-sm text-muted-foreground">No more transactions</div>
         )}
       </div>
 

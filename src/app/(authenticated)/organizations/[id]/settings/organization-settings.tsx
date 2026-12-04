@@ -321,9 +321,9 @@ export function OrganizationSettings({
 				{/* Organization Info Card */}
 				<Card>
 					<CardHeader>
-						<div className="flex items-center justify-between">
+						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 							<div className="flex items-center gap-3">
-								<div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
+								<div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center shrink-0">
 									{isWallet ? (
 										<Wallet className="h-5 w-5 text-primary" />
 									) : (
@@ -653,7 +653,7 @@ export function OrganizationSettings({
 										return (
 											<div
 												key={tx.id}
-												className="flex items-center justify-between p-3 border rounded-lg hover:bg-accent/50 transition-colors"
+												className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors"
 											>
 												<div className="flex-1 space-y-1">
 													<div className="flex items-center gap-2">
@@ -727,7 +727,7 @@ export function OrganizationSettings({
 							</div>
 						</CardHeader>
 						<CardContent>
-							<div className="flex items-center justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
+							<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
 								<div className="flex items-start gap-3">
 									<LogOut className="h-5 w-5 text-destructive mt-0.5" />
 									<div>
@@ -805,7 +805,7 @@ export function OrganizationSettings({
 						<CardContent className="space-y-4">
 							{/* Transfer Ownership - hide for Wallet */}
 							{!isWallet && (
-								<div className="flex items-center justify-between p-4 border rounded-lg">
+								<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border rounded-lg">
 									<div className="flex items-start gap-3">
 										<UserCog className="h-5 w-5 text-muted-foreground mt-0.5" />
 										<div>
@@ -919,7 +919,7 @@ export function OrganizationSettings({
 							)}
 
 							{/* Delete Organization / Personal Wallet */}
-							<div className="flex items-center justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
+							<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
 								<div className="flex items-start gap-3">
 									<Trash2 className="h-5 w-5 text-destructive mt-0.5" />
 									<div>

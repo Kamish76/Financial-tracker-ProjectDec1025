@@ -31,6 +31,9 @@ type WalletTransactionsListProps = {
   currency?: string
   onEdit: (transaction: Transaction) => void
   onDelete: () => void
+  hasActiveFilters?: boolean
+  onClearFilters?: () => void
+  onAddTransaction?: () => void
 }
 
 function getWalletBadge(type: string) {
@@ -63,6 +66,9 @@ export function WalletTransactionsList({
   currency,
   onEdit,
   onDelete,
+  hasActiveFilters = false,
+  onClearFilters,
+  onAddTransaction,
 }: WalletTransactionsListProps) {
   const [transactionToDelete, setTransactionToDelete] = useState<Transaction | null>(null)
   const [isDeleting, startTransition] = useTransition()
@@ -90,15 +96,31 @@ export function WalletTransactionsList({
   if (isLoading && transactions.length === 0) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="text-gray-500">Loading transactions...</div>
+        <div className="text-sm text-muted-foreground">Loading transactions...</div>
       </div>
     )
   }
 
   if (!isLoading && transactions.length === 0) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <div className="text-gray-500">No transactions found</div>
+      <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border py-12 px-4 text-center">
+        <p className="text-sm font-medium text-foreground">
+          {hasActiveFilters ? "No matching transactions" : "No transactions yet"}
+        </p>
+        <p className="text-xs text-muted-foreground max-w-sm">
+          {hasActiveFilters
+            ? "Try adjusting or clearing your search and filter criteria."
+            : "Record your first income, expense, or transfer to start tracking your wallet."}
+        </p>
+        {hasActiveFilters && onClearFilters ? (
+          <Button type="button" variant="outline" size="sm" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        ) : onAddTransaction ? (
+          <Button type="button" size="sm" onClick={onAddTransaction}>
+            Add Transaction
+          </Button>
+        ) : null}
       </div>
     )
   }
@@ -221,7 +243,10 @@ export function WalletTransactionsList({
           </DialogHeader>
 
           {deleteError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700">
+            <div
+              role="alert"
+              className="p-3 bg-destructive/10 border border-destructive/30 rounded text-sm text-destructive"
+            >
               {deleteError}
             </div>
           )}
