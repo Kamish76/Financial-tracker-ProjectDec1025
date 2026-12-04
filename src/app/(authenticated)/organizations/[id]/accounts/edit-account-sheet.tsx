@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { Archive, ArchiveRestore, Link2, Pencil } from 'lucide-react'
+import { Archive, ArchiveRestore, Link2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 import { toggleArchiveWalletAccount, updateWalletAccount } from '@/lib/wallet-accounts'
@@ -24,7 +24,6 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from '@/components/ui/sheet'
 
 type EditAccountSheetProps = {
@@ -32,6 +31,8 @@ type EditAccountSheetProps = {
   linkableOrgs?: LinkableOrganization[]
   currency?: string
   onSuccess?: () => void
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }
 
 export function EditAccountSheet({
@@ -39,9 +40,11 @@ export function EditAccountSheet({
   linkableOrgs = [],
   currency,
   onSuccess,
+  open,
+  onOpenChange: controlledOnOpenChange,
 }: EditAccountSheetProps) {
   const router = useRouter()
-  const [open, setOpen] = useState(false)
+  const setOpen = controlledOnOpenChange
   const [name, setName] = useState(account.name)
   const [startingValue, setStartingValue] = useState(String(account.starting_value))
   const [linkedOrgId, setLinkedOrgId] = useState<string>(account.linked_org_id || 'none')
@@ -111,11 +114,6 @@ export function EditAccountSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Edit account">
-          <Pencil className="h-4 w-4" />
-        </Button>
-      </SheetTrigger>
       <SheetContent className="sm:max-w-md">
         <form onSubmit={handleSubmit} className="flex h-full flex-col justify-between">
           <div className="space-y-6">

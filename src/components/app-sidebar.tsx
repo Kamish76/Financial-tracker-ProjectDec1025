@@ -36,6 +36,7 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
   const searchParams = useSearchParams()
   const router = useRouter()
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
+  const [logoutError, setLogoutError] = useState<string | null>(null)
 
   const walletUrl = walletId
     ? `/organizations/${walletId}`
@@ -153,11 +154,17 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
   }, [])
 
   const handleLogout = async () => {
+    setLogoutError(null)
     try {
-      await supabase.auth.signOut()
+      const { error } = await supabase.auth.signOut()
+      if (error) {
+        setLogoutError('Sign out failed. Please try again.')
+        return
+      }
       router.push('/auth')
     } catch (error) {
       console.error('Error signing out:', error)
+      setLogoutError('Sign out failed. Please try again.')
     }
   }
 
@@ -270,6 +277,14 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
       </SidebarContent>
 
       <SidebarFooter>
+        {logoutError && (
+          <p
+            role="alert"
+            className="px-2 pb-1 text-xs text-destructive group-data-[collapsible=icon]:hidden"
+          >
+            {logoutError}
+          </p>
+        )}
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton

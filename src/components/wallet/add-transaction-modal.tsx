@@ -11,18 +11,33 @@ import {
   DEFAULT_EXPENSE_CATEGORIES,
 } from '@/lib/category-constants'
 import { formatCurrency, evaluateMathExpression, formatLocalDateInput } from '@/lib/utils'
-import { 
-  X, 
-  Check, 
-  Wallet, 
-  Tag, 
-  Delete, 
-  Calendar, 
-  Clock, 
+import {
+  X,
+  Check,
+  Wallet,
+  Tag,
+  Delete,
+  Calendar,
+  Clock,
   ArrowRightLeft,
   Plus,
-  AlertCircle 
+  AlertCircle,
+  ChevronDown,
 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
 type AddTransactionModalProps = {
   isOpen: boolean
@@ -146,8 +161,7 @@ export function AddTransactionModal({
       setCategory(orgCategories.expense[0] || 'Food & Dining')
     }
   }
-  const [showCategoryDropdown, setShowCategoryDropdown] = useState<boolean>(false)
-  const [showAccountDropdown, setShowAccountDropdown] = useState<'from' | 'to' | null>(null)
+  const [categoryMenuOpen, setCategoryMenuOpen] = useState<boolean>(false)
   const [notes, setNotes] = useState<string>('')
   const [displayExpr, setDisplayExpr] = useState<string>('0')
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
@@ -176,8 +190,8 @@ export function AddTransactionModal({
       setDisplayExpr('0')
       setNotes('')
       setError(null)
-      setShowCategoryDropdown(false)
-      setShowAccountDropdown(null)
+      setCategoryMenuOpen(false)
+      setCustomCategoryInput('')
       const tab = initialTab || 'expense'
       setActiveTab(tab)
       const tabAccounts = tab === 'transfer' ? accounts : accounts.filter((a) => !a.linked_org_id)
@@ -337,6 +351,11 @@ export function AddTransactionModal({
     if (!isOpen) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Let open Radix Select/DropdownMenu poppers handle Escape and keyboard nav first
+      if (document.querySelector('[data-radix-popper-content-wrapper]')) {
+        return
+      }
+
       if (e.key === 'Escape') {
         e.preventDefault()
         onClose()
@@ -441,61 +460,41 @@ export function AddTransactionModal({
   const selectedAccount = accounts.find((a) => a.id === effectiveSelectedAccountId)
   const selectedToAccount = accounts.find((a) => a.id === transferToAccountId)
 
-  // Color coding by transaction type: Income = Green, Expense = Red, Transfer = Yellow
+  // Unified semantic colors: Income = Emerald, Expense = Rose, Transfer = Sky
   const accentText =
     activeTab === 'income'
-      ? 'text-emerald-500'
+      ? 'text-emerald-700 dark:text-emerald-400'
       : activeTab === 'expense'
-      ? 'text-rose-500'
-      : 'text-amber-500'
+      ? 'text-rose-600 dark:text-rose-400'
+      : 'text-sky-700 dark:text-sky-400'
 
   const accentBadgeBg =
     activeTab === 'income'
-      ? 'bg-emerald-500 text-emerald-950'
+      ? 'bg-emerald-600 text-white'
       : activeTab === 'expense'
-      ? 'bg-rose-500 text-rose-950'
-      : 'bg-amber-500 text-amber-950'
+      ? 'bg-rose-600 text-white'
+      : 'bg-sky-600 text-white'
 
   const accentButtonBg =
     activeTab === 'income'
-      ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400'
+      ? 'bg-emerald-600 text-white hover:bg-emerald-500'
       : activeTab === 'expense'
-      ? 'bg-rose-500 text-rose-950 hover:bg-rose-400'
-      : 'bg-amber-500 text-amber-950 hover:bg-amber-400'
+      ? 'bg-rose-600 text-white hover:bg-rose-500'
+      : 'bg-sky-600 text-white hover:bg-sky-500'
 
   const accentDropdownActive =
     activeTab === 'income'
-      ? 'bg-emerald-500/15 text-emerald-500'
+      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
       : activeTab === 'expense'
-      ? 'bg-rose-500/15 text-rose-500'
-      : 'bg-amber-500/15 text-amber-500'
+      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+      : 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
 
-
-
-  const formatDisplayDate = (dStr: string) => {
-    try {
-      const d = new Date(dStr + 'T00:00:00')
-      return d.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    } catch {
-      return dStr
-    }
-  }
-
-  const formatDisplayTime = (tStr: string) => {
-    try {
-      const [h, m] = tStr.split(':')
-      let hours = parseInt(h, 10)
-      const ampm = hours >= 12 ? 'PM' : 'AM'
-      hours = hours % 12
-      hours = hours ? hours : 12
-      return `${hours}:${m} ${ampm}`
-    } catch {
-      return tStr
-    }
+  const addCustomCategory = () => {
+    const trimmed = customCategoryInput.trim()
+    if (!trimmed) return
+    setCategory(trimmed)
+    setCustomCategoryInput('')
+    setCategoryMenuOpen(false)
   }
 
   return (
@@ -505,38 +504,45 @@ export function AddTransactionModal({
       aria-modal="true"
       aria-label="Add Transaction"
       tabIndex={-1}
-      className="fixed inset-0 z-50 flex flex-col bg-background/80 backdrop-blur-md text-foreground animate-in fade-in-0 duration-200 overflow-y-auto outline-none"
+      className="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-md text-foreground animate-in fade-in-0 duration-200 overflow-y-auto outline-none"
     >
       {/* Top Header Bar */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card/50 backdrop-blur-sm">
-        <button
-          onClick={onClose}
-          className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <X className="h-4 w-4" />
-          <span>CANCEL</span>
-        </button>
-
-        <button
-          onClick={handleSave}
-          disabled={!isAmountValid || isSubmitting}
-          className={`flex items-center gap-1.5 text-xs font-semibold tracking-wider transition-colors ${accentText} hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed`}
-        >
-          <Check className="h-4 w-4" />
-          <span>{isSubmitting ? 'SAVING...' : 'SAVE'}</span>
-        </button>
+      <div className="border-b border-border bg-card/90 backdrop-blur-sm">
+        <div className="max-w-lg w-full mx-auto flex items-center justify-between px-6 py-4">
+          <h2 className="text-sm font-semibold text-foreground">
+            {activeTab === 'income'
+              ? 'Record Income'
+              : activeTab === 'expense'
+              ? 'Record Expense'
+              : 'Record Transfer'}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close transaction modal"
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
+            <X className="h-4 w-4" />
+            <span>Close</span>
+          </button>
+        </div>
       </div>
 
-      <div className="flex-1 max-w-lg w-full mx-auto flex flex-col justify-between p-6 space-y-6">
+      <div className="flex-1 max-w-lg w-full mx-auto flex flex-col justify-between p-6 space-y-5">
         {/* Error / Alert banner */}
         {error && (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs font-semibold text-destructive flex items-center justify-between">
+          <div
+            role="alert"
+            className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs font-semibold text-destructive flex items-center justify-between"
+          >
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
             <button
+              type="button"
               onClick={() => setError(null)}
+              aria-label="Dismiss error"
               className="text-destructive/80 hover:text-destructive font-bold ml-2"
             >
               ✕
@@ -544,12 +550,20 @@ export function AddTransactionModal({
           </div>
         )}
 
-        {/* Segmented Control (INCOME = Green | EXPENSE = Red | TRANSFER = Yellow) */}
-        <div className="flex items-center justify-center space-x-6 text-sm font-medium tracking-wide">
+        {/* Segmented Control (INCOME | EXPENSE | TRANSFER) */}
+        <div
+          role="tablist"
+          aria-label="Transaction type"
+          className="flex items-center justify-center space-x-6 text-sm font-medium tracking-wide"
+        >
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'income'}
             onClick={() => {
               setActiveTab('income')
               setError(null)
+              setCategoryMenuOpen(false)
             }}
             className={`flex items-center gap-1.5 pb-1 transition-colors ${
               activeTab === 'income'
@@ -565,12 +579,16 @@ export function AddTransactionModal({
             <span>INCOME</span>
           </button>
 
-          <span className="text-border">|</span>
+          <span className="text-border" aria-hidden="true">|</span>
 
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'expense'}
             onClick={() => {
               setActiveTab('expense')
               setError(null)
+              setCategoryMenuOpen(false)
             }}
             className={`flex items-center gap-1.5 pb-1 transition-colors ${
               activeTab === 'expense'
@@ -586,12 +604,16 @@ export function AddTransactionModal({
             <span>EXPENSE</span>
           </button>
 
-          <span className="text-border">|</span>
+          <span className="text-border" aria-hidden="true">|</span>
 
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'transfer'}
             onClick={() => {
               setActiveTab('transfer')
               setError(null)
+              setCategoryMenuOpen(false)
             }}
             className={`flex items-center gap-1.5 pb-1 transition-colors ${
               activeTab === 'transfer'
@@ -608,137 +630,120 @@ export function AddTransactionModal({
           </button>
         </div>
 
-        {/* Row of two Selector Buttons (Account & Category OR From & To) */}
-        <div className="grid grid-cols-2 gap-3 relative">
+        {/* Row of two Selector Controls (Account & Category OR From & To) */}
+        <div className="grid grid-cols-2 gap-3">
           {/* LEFT SELECTOR: Account (or From Account) */}
-          <div className="relative">
-            <span className="block text-[11px] font-medium text-muted-foreground text-center mb-1">
-              {activeTab === 'transfer' ? 'From' : 'Account'}
-            </span>
-            <button
-              onClick={() =>
-                setShowAccountDropdown(
-                  showAccountDropdown === 'from' ? null : 'from'
-                )
-              }
-              className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl border border-border bg-card/80 hover:bg-muted text-foreground font-semibold text-sm transition-all shadow-sm"
+          <div>
+            <label
+              htmlFor="wallet-tx-from-account"
+              className="block text-xs font-medium text-muted-foreground text-center mb-1"
             >
-              <Wallet className={`h-4 w-4 ${accentText}`} />
-              <span className="truncate">
-                {selectedAccount?.name || 'Select Account'}
-              </span>
-            </button>
-
-            {/* Account dropdown */}
-            {showAccountDropdown === 'from' && (
-              <div className="absolute top-full left-0 right-0 mt-1 z-30 rounded-xl border border-border bg-card p-1.5 shadow-2xl max-h-48 overflow-y-auto">
+              {activeTab === 'transfer' ? 'From' : 'Account'}
+            </label>
+            <Select value={effectiveSelectedAccountId} onValueChange={setSelectedAccountId}>
+              <SelectTrigger
+                id="wallet-tx-from-account"
+                className="h-11 rounded-xl bg-card font-semibold text-sm shadow-sm"
+              >
+                <div className="flex items-center gap-2 min-w-0 truncate">
+                  <Wallet className={`h-4 w-4 shrink-0 ${accentText}`} />
+                  <SelectValue placeholder="Select Account">
+                    {selectedAccount?.name || 'Select Account'}
+                  </SelectValue>
+                </div>
+              </SelectTrigger>
+              <SelectContent>
                 {selectableAccounts.map((acc) => (
-                  <button
-                    key={acc.id}
-                    onClick={() => {
-                      setSelectedAccountId(acc.id)
-                      setShowAccountDropdown(null)
-                    }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between transition-colors ${
-                      acc.id === effectiveSelectedAccountId
-                        ? `${accentDropdownActive} font-semibold`
-                        : 'text-foreground hover:bg-muted'
-                    }`}
-                  >
-                    <span className="truncate">
-                      {acc.name}
-                      {acc.linked_org_id ? ' (Linked)' : ''}
-                    </span>
-                    <span className="text-xs text-muted-foreground shrink-0 ml-2">
-                      {getDisplayBalance(acc, currency)}
-                    </span>
-                  </button>
+                  <SelectItem key={acc.id} value={acc.id}>
+                    {acc.name}
+                    {acc.linked_org_id ? ' (Linked)' : ''} ({getDisplayBalance(acc, currency)})
+                  </SelectItem>
                 ))}
-              </div>
-            )}
+              </SelectContent>
+            </Select>
           </div>
 
           {/* RIGHT SELECTOR: Category OR To Account */}
-          <div className="relative">
-            <span className="block text-[11px] font-medium text-muted-foreground text-center mb-1">
-              {activeTab === 'transfer' ? 'To' : 'Category'}
-            </span>
-
+          <div>
             {activeTab === 'transfer' ? (
-              // TO ACCOUNT SELECTOR
               <>
-                <button
-                  onClick={() =>
-                    setShowAccountDropdown(
-                      showAccountDropdown === 'to' ? null : 'to'
-                    )
-                  }
-                  className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl border border-border bg-card/80 hover:bg-muted text-foreground font-semibold text-sm transition-all shadow-sm"
+                <label
+                  htmlFor="wallet-tx-to-account"
+                  className="block text-xs font-medium text-muted-foreground text-center mb-1"
                 >
-                  <ArrowRightLeft className={`h-4 w-4 ${accentText}`} />
-                  <span className="truncate">
-                    {selectedToAccount?.name || 'Select To'}
-                  </span>
-                </button>
-
-                {showAccountDropdown === 'to' && (
-                  <div className="absolute top-full left-0 right-0 mt-1 z-30 rounded-xl border border-border bg-card p-1.5 shadow-2xl max-h-48 overflow-y-auto">
+                  To
+                </label>
+                <Select value={transferToAccountId} onValueChange={setTransferToAccountId}>
+                  <SelectTrigger
+                    id="wallet-tx-to-account"
+                    className="h-11 rounded-xl bg-card font-semibold text-sm shadow-sm"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 truncate">
+                      <ArrowRightLeft className={`h-4 w-4 shrink-0 ${accentText}`} />
+                      <SelectValue placeholder="Select To">
+                        {selectedToAccount?.name || 'Select To'}
+                      </SelectValue>
+                    </div>
+                  </SelectTrigger>
+                  <SelectContent>
                     {accounts.map((acc) => (
-                      <button
+                      <SelectItem
                         key={acc.id}
+                        value={acc.id}
                         disabled={acc.id === effectiveSelectedAccountId}
-                        onClick={() => {
-                          setTransferToAccountId(acc.id)
-                          setShowAccountDropdown(null)
-                        }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between transition-colors ${
-                          acc.id === effectiveSelectedAccountId
-                            ? 'opacity-40 cursor-not-allowed text-muted-foreground'
-                            : acc.id === transferToAccountId
-                            ? `${accentDropdownActive} font-semibold`
-                            : 'text-foreground hover:bg-muted'
-                        }`}
                       >
-                        <span>{acc.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {getDisplayBalance(acc, currency)}
-                        </span>
-                      </button>
+                        {acc.name} ({getDisplayBalance(acc, currency)})
+                      </SelectItem>
                     ))}
-                  </div>
-                )}
+                  </SelectContent>
+                </Select>
               </>
             ) : (
-              // CATEGORY SELECTOR
               <>
-                <button
-                  onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}
-                  className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl border border-border bg-card/80 hover:bg-muted text-foreground font-semibold text-sm transition-all shadow-sm"
-                >
-                  <Tag className={`h-4 w-4 ${accentText}`} />
-                  <span className="truncate">{category || 'Category'}</span>
-                </button>
-
-                {showCategoryDropdown && (
-                  <div className="absolute top-full left-0 right-0 mt-1 z-30 rounded-xl border border-border bg-card p-2 shadow-2xl max-h-60 overflow-y-auto space-y-1">
-                    {/* Custom category creation row */}
-                    <div className="flex items-center gap-1.5 pb-1 border-b border-border mb-1">
+                <span className="block text-xs font-medium text-muted-foreground text-center mb-1">
+                  Category
+                </span>
+                <DropdownMenu open={categoryMenuOpen} onOpenChange={setCategoryMenuOpen}>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Category: ${category || 'Select category'}`}
+                      className="w-full h-11 flex items-center justify-between gap-2 px-3 rounded-xl border border-input bg-card hover:bg-muted text-foreground font-semibold text-sm transition-colors shadow-sm"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Tag className={`h-4 w-4 shrink-0 ${accentText}`} />
+                        <span className="truncate">{category || 'Category'}</span>
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    className="w-64 max-h-72 overflow-y-auto p-2 space-y-1"
+                  >
+                    <div
+                      className="flex items-center gap-1.5 pb-1.5 border-b border-border mb-1"
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
                       <input
                         type="text"
+                        aria-label="New category name"
                         value={customCategoryInput}
                         onChange={(e) => setCustomCategoryInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          e.stopPropagation()
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            addCustomCategory()
+                          }
+                        }}
                         placeholder="New category..."
                         className="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                       />
                       <button
                         type="button"
-                        onClick={() => {
-                          if (customCategoryInput.trim()) {
-                            setCategory(customCategoryInput.trim())
-                            setCustomCategoryInput('')
-                            setShowCategoryDropdown(false)
-                          }
-                        }}
+                        aria-label="Add custom category"
+                        onClick={addCustomCategory}
                         className={`px-2.5 py-1.5 rounded-lg font-bold text-xs transition-colors ${accentButtonBg}`}
                       >
                         <Plus className="h-3.5 w-3.5" />
@@ -746,58 +751,56 @@ export function AddTransactionModal({
                     </div>
 
                     {currentCategoriesList.map((cat) => (
-                      <button
+                      <DropdownMenuItem
                         key={cat}
-                        onClick={() => {
+                        onSelect={() => {
                           setCategory(cat)
-                          setShowCategoryDropdown(false)
+                          setCategoryMenuOpen(false)
                         }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
-                          cat === category
-                            ? `${accentDropdownActive} font-semibold`
-                            : 'text-foreground hover:bg-muted'
-                        }`}
+                        className={cat === category ? `${accentDropdownActive} font-semibold` : ''}
                       >
                         {cat}
-                      </button>
+                      </DropdownMenuItem>
                     ))}
-                  </div>
-                )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             )}
           </div>
         </div>
 
         {/* Notes Textarea */}
-        <div className="rounded-xl border border-border bg-card/70 p-3 shadow-sm">
+        <div className="rounded-xl border border-border bg-card p-3 shadow-sm">
           <textarea
+            aria-label="Transaction notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Add notes"
-            rows={3}
+            rows={2}
             className="w-full bg-transparent text-foreground placeholder:text-muted-foreground text-sm focus:outline-none resize-none"
           />
         </div>
 
         {/* Large Amount Display Area with non-negative warning */}
         <div className="space-y-1">
-          <div className="rounded-2xl border border-border bg-card/70 px-6 py-4 flex items-center justify-between shadow-sm">
+          <div className="rounded-2xl border border-border bg-card px-6 py-4 flex items-center justify-between shadow-sm">
             <div className="flex-1 overflow-x-auto text-right pr-4">
-              <span className={`text-4xl font-light tracking-tight ${accentText}`}>
+              <span className={`text-4xl font-light tracking-tight tabular-nums ${accentText}`}>
                 {displayExpr}
               </span>
-              {/* Show evaluated value preview if displayExpr is an expression */}
               {displayExpr !== '-' && displayExpr.match(/[+\-×÷]/) && (
-                <div className="text-xs text-muted-foreground mt-0.5">
+                <div className="text-xs text-muted-foreground mt-0.5 tabular-nums">
                   = {formatCurrency(evaluatedAmount, currency)}
                 </div>
               )}
             </div>
 
             <button
+              type="button"
               onClick={() => handleKeypadPress('BACKSPACE')}
               className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               title="Backspace"
+              aria-label="Backspace"
             >
               <Delete className="h-6 w-6" />
             </button>
@@ -810,7 +813,7 @@ export function AddTransactionModal({
             </div>
           )}
           {evaluatedAmount < 0 && (
-            <div className="flex items-center gap-1.5 text-xs text-amber-500 px-2 mt-1">
+            <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400 px-2 mt-1">
               <AlertCircle className="h-3.5 w-3.5" />
               <span>Negative result will be recorded as a positive value</span>
             </div>
@@ -819,136 +822,92 @@ export function AddTransactionModal({
 
         {/* 4x4 Interactive Calculator Keypad */}
         <div className="grid grid-cols-4 gap-2.5">
-          {/* Row 1 */}
-          <button
-            onClick={() => handleKeypadPress('+')}
-            className="h-14 rounded-xl bg-secondary/80 text-secondary-foreground font-medium text-xl hover:bg-secondary transition-colors border border-border/50 shadow-sm"
-          >
-            +
-          </button>
-          <button
-            onClick={() => handleKeypadPress('7')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            7
-          </button>
-          <button
-            onClick={() => handleKeypadPress('8')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            8
-          </button>
-          <button
-            onClick={() => handleKeypadPress('9')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            9
-          </button>
-
-          {/* Row 2 */}
-          <button
-            onClick={() => handleKeypadPress('-')}
-            className="h-14 rounded-xl bg-secondary/80 text-secondary-foreground font-medium text-xl hover:bg-secondary transition-colors border border-border/50 shadow-sm"
-          >
-            -
-          </button>
-          <button
-            onClick={() => handleKeypadPress('4')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            4
-          </button>
-          <button
-            onClick={() => handleKeypadPress('5')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            5
-          </button>
-          <button
-            onClick={() => handleKeypadPress('6')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            6
-          </button>
-
-          {/* Row 3 */}
-          <button
-            onClick={() => handleKeypadPress('×')}
-            className="h-14 rounded-xl bg-secondary/80 text-secondary-foreground font-medium text-xl hover:bg-secondary transition-colors border border-border/50 shadow-sm"
-          >
-            ×
-          </button>
-          <button
-            onClick={() => handleKeypadPress('1')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            1
-          </button>
-          <button
-            onClick={() => handleKeypadPress('2')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            2
-          </button>
-          <button
-            onClick={() => handleKeypadPress('3')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            3
-          </button>
-
-          {/* Row 4 */}
-          <button
-            onClick={() => handleKeypadPress('÷')}
-            className="h-14 rounded-xl bg-secondary/80 text-secondary-foreground font-medium text-xl hover:bg-secondary transition-colors border border-border/50 shadow-sm"
-          >
-            ÷
-          </button>
-          <button
-            onClick={() => handleKeypadPress('0')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            0
-          </button>
-          <button
-            onClick={() => handleKeypadPress('.')}
-            className="h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm"
-          >
-            .
-          </button>
-          <button
-            onClick={() => handleKeypadPress('=')}
-            className={`h-14 rounded-xl font-bold text-xl transition-colors shadow-sm ${accentButtonBg}`}
-          >
-            =
-          </button>
+          {[
+            ['+', '7', '8', '9'],
+            ['-', '4', '5', '6'],
+            ['×', '1', '2', '3'],
+            ['÷', '0', '.', '='],
+          ].map((row) =>
+            row.map((key) => {
+              const isOp = ['+', '-', '×', '÷'].includes(key)
+              const isEq = key === '='
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleKeypadPress(key)}
+                  className={
+                    isEq
+                      ? `h-14 rounded-xl font-bold text-xl transition-colors shadow-sm ${accentButtonBg}`
+                      : isOp
+                      ? 'h-14 rounded-xl bg-secondary/80 text-secondary-foreground font-medium text-xl hover:bg-secondary transition-colors border border-border/50 shadow-sm'
+                      : 'h-14 rounded-xl bg-card text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm'
+                  }
+                >
+                  {key}
+                </button>
+              )
+            })
+          )}
         </div>
 
-        {/* Date & Time Footer Buttons */}
-        <div className="flex items-center justify-between pt-2 border-t border-border text-xs font-medium text-muted-foreground">
-          <label className="flex items-center gap-2 cursor-pointer hover:text-foreground transition-colors">
-            <Calendar className={`h-4 w-4 ${accentText}`} />
-            <span>{formatDisplayDate(txDate)}</span>
+        {/* Visible Safari-Safe Date & Time Controls */}
+        <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
+          <div className="space-y-1">
+            <label
+              htmlFor="wallet-tx-date"
+              className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+            >
+              <Calendar className={`h-3.5 w-3.5 ${accentText}`} />
+              <span>Date</span>
+            </label>
             <input
+              id="wallet-tx-date"
               type="date"
               value={txDate}
               onChange={(e) => setTxDate(e.target.value)}
-              className="sr-only"
+              className="w-full h-10 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
-          </label>
+          </div>
 
-          <span className="text-border">|</span>
-
-          <label className="flex items-center gap-2 cursor-pointer hover:text-foreground transition-colors">
-            <Clock className={`h-4 w-4 ${accentText}`} />
-            <span>{formatDisplayTime(txTime)}</span>
+          <div className="space-y-1">
+            <label
+              htmlFor="wallet-tx-time"
+              className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+            >
+              <Clock className={`h-3.5 w-3.5 ${accentText}`} />
+              <span>Time</span>
+            </label>
             <input
+              id="wallet-tx-time"
               type="time"
               value={txTime}
               onChange={(e) => setTxTime(e.target.value)}
-              className="sr-only"
+              className="w-full h-10 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
-          </label>
+          </div>
+        </div>
+
+        {/* Bottom Action Bar (Thumb-Reachable on Mobile, Compact on Desktop) */}
+        <div className="flex items-center gap-3 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="flex-1 h-11"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={handleSave}
+            disabled={!isAmountValid || isSubmitting}
+            className={`flex-[2] h-11 gap-2 font-semibold ${accentButtonBg} disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none`}
+          >
+            <Check className="h-4 w-4" />
+            <span>{isSubmitting ? 'Saving...' : 'Save Transaction'}</span>
+          </Button>
         </div>
       </div>
     </div>

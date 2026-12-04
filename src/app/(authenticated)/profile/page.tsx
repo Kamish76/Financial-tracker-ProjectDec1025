@@ -2,6 +2,7 @@ import { requireUser } from '@/lib/auth/guards'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { User } from 'lucide-react'
 import { DeleteAccountCard } from './delete-account-card'
+import { CopyUserId } from './copy-user-id'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +15,7 @@ export default async function ProfilePage() {
         <div className="mb-8">
           <h1 className="text-3xl font-semibold text-foreground">Profile</h1>
           <p className="text-muted-foreground mt-1">
-            Manage your account settings and preferences
+            View your account details and manage account deletion
           </p>
         </div>
 
@@ -36,9 +37,9 @@ export default async function ProfilePage() {
                 <p className="text-sm font-medium text-muted-foreground">Email</p>
                 <p className="text-base text-foreground">{user.email}</p>
               </div>
-              <div>
+              <div className="space-y-1">
                 <p className="text-sm font-medium text-muted-foreground">User ID</p>
-                <p className="text-base text-foreground font-mono text-sm">{user.id}</p>
+                <CopyUserId userId={user.id} />
               </div>
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Account Created</p>

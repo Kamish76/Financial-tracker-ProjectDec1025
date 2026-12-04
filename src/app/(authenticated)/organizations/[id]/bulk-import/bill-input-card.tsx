@@ -120,6 +120,7 @@ export function BillInputCard({
                   type="button"
                   onClick={() => onParse('replace')}
                   disabled={!rawText.trim()}
+                  className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none"
                 >
                   {hasRows ? 'Parse & Replace List' : 'Parse Items'}
                 </Button>

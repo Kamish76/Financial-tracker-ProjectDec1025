@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { Trash2, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { Trash2, AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -38,8 +38,9 @@ export function DeleteAccountCard({ email, userId }: DeleteAccountCardProps) {
   const [isCancelling, setIsCancelling] = useState(false)
   const [pendingDeletion, setPendingDeletion] = useState<PendingDeletionInfo | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  const expectedPhrase = 'i confirm in deleting the account'
+  const expectedPhrase = 'delete my account'
 
   // Fetch deletion request status on load
   useEffect(() => {
@@ -70,16 +71,16 @@ export function DeleteAccountCard({ email, userId }: DeleteAccountCardProps) {
     }
   }, [userId, email])
 
-  const deleteButtonDisabled =
-    deleteConfirmEmail.toLowerCase().trim() !== email.toLowerCase().trim() ||
-    deleteConfirmPhrase.toLowerCase().trim() !== expectedPhrase ||
-    isDeleting
+  const emailMatches = deleteConfirmEmail.toLowerCase().trim() === email.toLowerCase().trim()
+  const phraseMatches = deleteConfirmPhrase.toLowerCase().trim() === expectedPhrase
+  const deleteButtonDisabled = !emailMatches || !phraseMatches || isDeleting
 
   const handleDeleteAccount = async () => {
     if (deleteButtonDisabled) return
 
     setIsDeleting(true)
     setStatusMessage(null)
+    setErrorMessage(null)
     try {
       const response = await fetch('/api/delete-account', {
         method: 'POST',
@@ -106,11 +107,11 @@ export function DeleteAccountCard({ email, userId }: DeleteAccountCardProps) {
           'Account deletion request scheduled. You have a 30-day grace period to cancel before your account is permanently purged.'
         )
       } else {
-        alert(data.error || 'Failed to schedule account deletion.')
+        setErrorMessage(data.error || 'Failed to schedule account deletion.')
       }
     } catch (error) {
       console.error('Error scheduling account deletion:', error)
-      alert('An error occurred while scheduling your account deletion.')
+      setErrorMessage('An error occurred while scheduling your account deletion.')
     } finally {
       setIsDeleting(false)
     }
@@ -119,6 +120,7 @@ export function DeleteAccountCard({ email, userId }: DeleteAccountCardProps) {
   const handleCancelDeletion = async () => {
     setIsCancelling(true)
     setStatusMessage(null)
+    setErrorMessage(null)
     try {
       const response = await fetch('/api/delete-account', {
         method: 'DELETE',
@@ -131,25 +133,41 @@ export function DeleteAccountCard({ email, userId }: DeleteAccountCardProps) {
         setPendingDeletion(null)
         setStatusMessage('Your account deletion request has been successfully cancelled.')
       } else {
-        alert(data.error || 'Failed to cancel deletion request.')
+        setErrorMessage(data.error || 'Failed to cancel deletion request.')
       }
     } catch (error) {
       console.error('Error cancelling account deletion:', error)
-      alert('An error occurred while cancelling your deletion request.')
+      setErrorMessage('An error occurred while cancelling your deletion request.')
     } finally {
       setIsCancelling(false)
     }
   }
 
   return (
-    <Card className="border border-border/70 shadow-sm" id="delete-account">
+    <Card className="border-destructive/50 shadow-sm" id="delete-account">
       <CardHeader>
-        <CardTitle className="text-xl font-semibold text-foreground">Danger Zone</CardTitle>
-        <CardDescription>
-          Account deletion, grace period management, and multi-tenant data settings.
-        </CardDescription>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-destructive/10 rounded-lg flex items-center justify-center shrink-0">
+            <AlertTriangle className="h-5 w-5 text-destructive" />
+          </div>
+          <div>
+            <CardTitle className="text-xl font-semibold text-destructive">Danger Zone</CardTitle>
+            <CardDescription>
+              Schedule account deletion or cancel a pending 30-day grace period request.
+            </CardDescription>
+          </div>
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="flex items-center gap-2 p-3 text-sm rounded-lg bg-destructive/10 text-destructive border border-destructive/30"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
         {statusMessage && (
           <div className="flex items-center gap-2 p-3 text-sm rounded-lg bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -223,45 +241,55 @@ export function DeleteAccountCard({ email, userId }: DeleteAccountCardProps) {
                 <div className="py-4">
                   <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1">
                     <li>
-                      All Personal Wallet Mode sub-accounts, transactions, and categories (is_wallet =
-                      true)
+                      All Personal Wallet sub-accounts, transactions, and categories
                     </li>
                     <li>
-                      All member associations and access rights across multi-tenant business
-                      organizations
+                      All memberships and access rights across shared organizations
                     </li>
                     <li>Your user profile, authentication credentials, and session tokens</li>
                     <li>
-                      <em>Note:</em> Shared business records are preserved for legal and audit
+                      <em>Note:</em> Shared organization records are preserved for accounting and audit
                       compliance in anonymized form.
                     </li>
                   </ul>
                   <div className="mt-4 p-3 bg-muted/60 border border-border/80 rounded-md text-xs text-muted-foreground">
-                    💡 You will have 30 days to cancel this request from your profile settings before any
-                    data is permanently deleted.
+                    You will have 30 days to cancel this request from your profile before any data is
+                    permanently deleted.
                   </div>
                   <div className="mt-4 space-y-4">
                     <div className="space-y-2">
-                      <Label>
+                      <Label htmlFor="delete-account-confirm-email">
                         Type <strong className="text-foreground">{email}</strong> to confirm
                       </Label>
                       <Input
+                        id="delete-account-confirm-email"
                         value={deleteConfirmEmail}
                         onChange={(e) => setDeleteConfirmEmail(e.target.value)}
                         placeholder={email}
                         className="border-destructive/50 focus-visible:ring-destructive/50"
                       />
+                      {deleteConfirmEmail.length > 0 && !emailMatches && (
+                        <p className="text-xs text-destructive">
+                          Must match &ldquo;{email}&rdquo;.
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-2">
-                      <Label>
+                      <Label htmlFor="delete-account-confirm-phrase">
                         Type <strong className="text-foreground">{expectedPhrase}</strong> to confirm
                       </Label>
                       <Input
+                        id="delete-account-confirm-phrase"
                         value={deleteConfirmPhrase}
                         onChange={(e) => setDeleteConfirmPhrase(e.target.value)}
                         placeholder={expectedPhrase}
                         className="border-destructive/50 focus-visible:ring-destructive/50"
                       />
+                      {deleteConfirmPhrase.length > 0 && !phraseMatches && (
+                        <p className="text-xs text-destructive">
+                          Must match &ldquo;{expectedPhrase}&rdquo;.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

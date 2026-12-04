@@ -100,7 +100,6 @@ function AuthForm() {
 
       setSuccessMessage("Account created! Check your email to verify, then sign in.");
       setStatus("idle");
-      setEmail("");
       setPassword("");
       setMode("signin");
       return;
@@ -294,7 +293,7 @@ function AuthForm() {
                   <p className="text-xs text-muted-foreground">
                     {isSignUp
                       ? "Use at least 6 characters. We never store plaintext passwords."
-                      : "Protected by Supabase Auth."}
+                      : "Your credentials are encrypted in transit and at rest."}
                   </p>
                 </div>
               )}
@@ -322,7 +321,7 @@ function AuthForm() {
                     aria-hidden
                   />
                 </Button>
-                {mode === "signin" && (
+                {mode !== "reset" && (
                   <Button
                     type="button"
                     variant="outline"

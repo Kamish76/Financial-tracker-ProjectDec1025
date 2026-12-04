@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Loader2,
   Scissors,
   Sparkles,
@@ -19,6 +21,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   Select,
   SelectContent,
@@ -185,6 +195,21 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
     replacedOriginal: boolean
   } | null>(null)
   const [isCommitting, startCommitTransition] = useTransition()
+  const [defaultsExpandedOverride, setDefaultsExpandedOverride] = useState<boolean | null>(null)
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false)
+
+  const defaultsExpanded = rows.length === 0 ? true : (defaultsExpandedOverride ?? false)
+
+  // Warn before browser refresh/close when staged rows exist
+  useEffect(() => {
+    if (rows.length === 0) return
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [rows.length])
 
   const buildRowFromParsed = (
     item: {
@@ -596,6 +621,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         replacedOriginal: Boolean(res.replacedOriginal),
       })
       setRows([])
+      setDefaultsExpandedOverride(null)
       setOcrScreenshotCount(0)
       router.refresh()
     })
@@ -652,25 +678,37 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
   }
 
   return (
-    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6 pb-28">
+    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6 pb-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <Button asChild variant="ghost" className="-ml-3 mb-1 text-muted-foreground">
-            <Link href={`/organizations/${organizationId}`}>
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div className="min-w-0">
+          {rows.length > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setLeaveConfirmOpen(true)}
+              className="-ml-3 mb-1 text-muted-foreground"
+            >
               <ArrowLeft className="h-4 w-4 mr-1.5" />
               Back to {organizationName}
-            </Link>
-          </Button>
+            </Button>
+          ) : (
+            <Button asChild variant="ghost" className="-ml-3 mb-1 text-muted-foreground">
+              <Link href={`/organizations/${organizationId}`}>
+                <ArrowLeft className="h-4 w-4 mr-1.5" />
+                Back to {organizationName}
+              </Link>
+            </Button>
+          )}
           <h1 className="text-2xl sm:text-3xl font-bold text-foreground">
             {splitTx ? 'Itemize / Split Transaction' : 'Bulk Transaction Itemizer'}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Paste a Shopee bill, purchase list, upload screenshots, or press Cmd+V / Ctrl+V to paste a screenshot from clipboard. Review and categorize everything before saving.
+            Paste an itemized receipt or purchase list, upload screenshots, or press Cmd+V / Ctrl+V to paste a screenshot from clipboard. Review and categorize everything before saving.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 self-start shrink-0 sm:pt-1">
           <Button
             type="button"
             variant="outline"
@@ -797,9 +835,47 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
 
       {/* Batch Defaults & Wallet Mirror */}
       <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg">2. Defaults &amp; Optional Wallet Mirror</CardTitle>
+        <CardHeader className={defaultsExpanded ? 'pb-3' : 'py-3.5'}>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <CardTitle className="text-lg">2. Defaults &amp; Optional Wallet Mirror</CardTitle>
+              {!defaultsExpanded && (
+                <span className="text-xs text-muted-foreground">
+                  {defaultTxType === 'expense_business'
+                    ? 'Business Expense'
+                    : defaultTxType === 'expense_personal'
+                    ? 'Personal Expense'
+                    : 'Income'}
+                  {defaultDate ? ` · ${defaultDate}` : ''}
+                  {descriptionPrefix ? ` · Prefix "${descriptionPrefix}"` : ''}
+                </span>
+              )}
+            </div>
+            {rows.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setDefaultsExpandedOverride(!defaultsExpanded)}
+                aria-expanded={defaultsExpanded}
+                className="h-8 gap-1 text-xs shrink-0"
+              >
+                {defaultsExpanded ? (
+                  <>
+                    <span>Hide defaults</span>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </>
+                ) : (
+                  <>
+                    <span>Edit defaults</span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
         </CardHeader>
+        {defaultsExpanded && (
         <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="space-y-1.5">
             <Label className="text-xs">Default Type</Label>
@@ -862,7 +938,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
             <Input
               value={descriptionPrefix}
               onChange={(e) => setDescriptionPrefix(e.target.value)}
-              placeholder="e.g. [Shopee]"
+              placeholder="e.g. [Groceries]"
             />
           </div>
 
@@ -917,6 +993,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
             </div>
           )}
         </CardContent>
+        )}
       </Card>
 
       {/* Reconciliation Strip */}
@@ -1035,7 +1112,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       />
 
       {/* Sticky Confirm Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 px-4 py-3">
+      <div className="sticky bottom-0 z-30 -mx-4 sm:-mx-6 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 px-4 sm:px-6 py-3">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span>
@@ -1060,7 +1137,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
               type="button"
               onClick={handleConfirm}
               disabled={selectedRows.length === 0 || isCommitting}
-              className="w-full sm:w-auto gap-2"
+              className="w-full sm:w-auto gap-2 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none"
             >
               {isCommitting && <Loader2 className="h-4 w-4 animate-spin" />}
               {splitTx && replaceOriginal
@@ -1091,6 +1168,32 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         organizationId={organizationId}
         onCategoriesChanged={handleCategoriesRefreshed}
       />
+
+      <Dialog open={leaveConfirmOpen} onOpenChange={setLeaveConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Discard staged transactions?</DialogTitle>
+            <DialogDescription>
+              You have {rows.length} unsaved staged {rows.length === 1 ? 'item' : 'items'}. Leaving
+              this page will discard your current import list.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setLeaveConfirmOpen(false)}>
+              Stay on Page
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setLeaveConfirmOpen(false)
+                router.push(`/organizations/${organizationId}`)
+              }}
+            >
+              Discard &amp; Leave
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
