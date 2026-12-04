@@ -774,7 +774,13 @@ export function OrganizationSettings({
 										</p>
 									</div>
 								</div>
-								<Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
+								<Dialog
+									open={leaveDialogOpen}
+									onOpenChange={(open) => {
+										setLeaveDialogOpen(open)
+										setActionError(null)
+									}}
+								>
 									<DialogTrigger asChild>
 										<Button variant="destructive">Leave Organization</Button>
 									</DialogTrigger>
@@ -785,6 +791,15 @@ export function OrganizationSettings({
 												Are you sure you want to leave <strong>{organization.name}</strong>? You will no longer have access to its dashboard or records unless re-invited.
 											</DialogDescription>
 										</DialogHeader>
+										{actionError && (
+											<div
+												role="alert"
+												className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+											>
+												<AlertCircle className="h-4 w-4 shrink-0" />
+												<span>{actionError}</span>
+											</div>
+										)}
 										<DialogFooter>
 											<Button
 												variant="outline"
@@ -837,7 +852,13 @@ export function OrganizationSettings({
 											</p>
 										</div>
 									</div>
-									<Dialog open={transferDialogOpen} onOpenChange={setTransferDialogOpen}>
+									<Dialog
+										open={transferDialogOpen}
+										onOpenChange={(open) => {
+											setTransferDialogOpen(open)
+											setActionError(null)
+										}}
+									>
 										<DialogTrigger asChild>
 											<Button variant="outline">Transfer</Button>
 										</DialogTrigger>
@@ -948,7 +969,13 @@ export function OrganizationSettings({
 										</p>
 									</div>
 								</div>
-								<Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+								<Dialog
+									open={deleteDialogOpen}
+									onOpenChange={(open) => {
+										setDeleteDialogOpen(open)
+										setActionError(null)
+									}}
+								>
 									<DialogTrigger asChild>
 										<Button variant="destructive">Delete</Button>
 									</DialogTrigger>
@@ -1067,7 +1094,13 @@ export function OrganizationSettings({
 			/>
 
 			{/* Delete Initial Transaction Dialog */}
-			<Dialog open={deleteInitialDialogOpen} onOpenChange={setDeleteInitialDialogOpen}>
+			<Dialog
+				open={deleteInitialDialogOpen}
+				onOpenChange={(open) => {
+					setDeleteInitialDialogOpen(open)
+					setActionError(null)
+				}}
+			>
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Delete Initial Transaction</DialogTitle>
@@ -1075,6 +1108,15 @@ export function OrganizationSettings({
 							Are you sure you want to delete this initial transaction? This action cannot be undone.
 						</DialogDescription>
 					</DialogHeader>
+					{actionError && (
+						<div
+							role="alert"
+							className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+						>
+							<AlertCircle className="h-4 w-4 shrink-0" />
+							<span>{actionError}</span>
+						</div>
+					)}
 					<DialogFooter>
 						<Button
 							variant="outline"

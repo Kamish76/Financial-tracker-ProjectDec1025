@@ -362,7 +362,10 @@ export function AccountsClient({
       <Dialog
         open={Boolean(confirmAction)}
         onOpenChange={(open) => {
-          if (!open) setConfirmAction(null)
+          if (!open) {
+            setConfirmAction(null)
+            setErrorMsg(null)
+          }
         }}
       >
         <DialogContent>
@@ -378,6 +381,15 @@ export function AccountsClient({
                 : 'This permanently deletes the sub-account. This action cannot be undone.'}
             </DialogDescription>
           </DialogHeader>
+          {errorMsg && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-md bg-destructive/15 p-3 text-sm text-destructive"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
           <DialogFooter className="gap-2 sm:gap-0">
             <Button
               variant="outline"

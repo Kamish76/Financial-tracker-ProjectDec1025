@@ -198,8 +198,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
   const [defaultsExpandedOverride, setDefaultsExpandedOverride] = useState<boolean | null>(null)
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false)
 
-  const defaultsExpanded =
-    defaultsExpandedOverride !== null ? defaultsExpandedOverride : rows.length === 0
+  const defaultsExpanded = rows.length === 0 ? true : (defaultsExpandedOverride ?? false)
 
   // Warn before browser refresh/close when staged rows exist
   useEffect(() => {
@@ -622,6 +621,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
         replacedOriginal: Boolean(res.replacedOriginal),
       })
       setRows([])
+      setDefaultsExpandedOverride(null)
       setOcrScreenshotCount(0)
       router.refresh()
     })
