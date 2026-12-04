@@ -128,7 +128,7 @@ export function Features() {
       {/* Section 1: Dual-Mode Showcase (#modes) */}
       <section id="modes" className="scroll-mt-20 space-y-10">
         <div className="mx-auto max-w-3xl text-center space-y-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/60 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-accent-strong">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background px-3 py-1 text-xs font-semibold uppercase tracking-wider text-accent-strong">
             Two Tailored Modes · One Unified Account
           </div>
           <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl text-balance">
@@ -300,7 +300,7 @@ export function Features() {
           <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl text-balance">
             Everything you need to keep every balance crystal clear
           </h2>
-          <p className="text-base sm:text-lg text-muted-foreground">
+          <p className="text-base sm:text-lg text-muted-foreground text-pretty">
             Purpose-built workflows for real-world accounting, member equity, and day-to-day clarity.
           </p>
         </div>
@@ -355,7 +355,7 @@ export function Features() {
           <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl text-balance">
             Frequently asked questions
           </h2>
-          <p className="text-base sm:text-lg text-muted-foreground">
+          <p className="text-base sm:text-lg text-muted-foreground text-pretty">
             Clear answers on shared organization treasuries, member reimbursements, and Personal Wallet mode.
           </p>
         </div>
@@ -366,7 +366,7 @@ export function Features() {
               <h3 className="text-base sm:text-lg font-semibold text-foreground text-balance">
                 {item.question}
               </h3>
-              <p className="text-sm leading-relaxed text-muted-foreground max-w-[68ch] text-pretty">
+              <p className="text-sm leading-relaxed text-muted-foreground max-w-[58ch] text-pretty">
                 {item.answer}
               </p>
             </div>

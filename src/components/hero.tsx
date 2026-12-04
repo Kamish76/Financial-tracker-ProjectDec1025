@@ -55,7 +55,7 @@ const previewTransactions = [
     title: "Venue Sound System Deposit",
     meta: "Paid by Alex M. · Out-of-Pocket",
     badge: "Reimbursable",
-    badgeTone: "bg-accent/15 text-accent-strong border-accent/30",
+    badgeTone: "bg-background text-accent-strong border-accent/35",
     amount: "-$640.00",
     amountTone: "text-foreground",
     icon: ArrowUpRight,
@@ -145,14 +145,16 @@ export async function Hero() {
           <div className="pt-2">
             <div className="mb-2.5 flex items-center gap-2 text-xs font-medium text-muted-foreground">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                {!isEmpty && (
+                  <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                )}
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
               </span>
               <span>Live platform activity across organizations &amp; wallets</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-2xl border border-border/70 bg-background/60 p-3.5">
-              <div className="flex items-center gap-3 rounded-xl bg-card/70 px-3.5 py-2.5 border border-border/50 min-w-0">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="flex items-center gap-3 rounded-xl bg-muted/40 px-3.5 py-2.5 min-w-0">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/12 text-accent-strong">
                   <Users className="h-4 w-4" aria-hidden />
                 </div>
@@ -169,7 +171,7 @@ export async function Hero() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 rounded-xl bg-card/70 px-3.5 py-2.5 border border-border/50 min-w-0">
+              <div className="flex items-center gap-3 rounded-xl bg-muted/40 px-3.5 py-2.5 min-w-0">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/12 text-accent-strong">
                   <TrendingUp className="h-4 w-4" aria-hidden />
                 </div>
@@ -189,7 +191,7 @@ export async function Hero() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 rounded-xl bg-card/70 px-3.5 py-2.5 border border-border/50 min-w-0">
+              <div className="flex items-center gap-3 rounded-xl bg-muted/40 px-3.5 py-2.5 min-w-0">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/12 text-accent-strong">
                   <Receipt className="h-4 w-4" aria-hidden />
                 </div>

@@ -704,7 +704,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
             {splitTx ? 'Itemize / Split Transaction' : 'Bulk Transaction Itemizer'}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Paste a Shopee bill, purchase list, upload screenshots, or press Cmd+V / Ctrl+V to paste a screenshot from clipboard. Review and categorize everything before saving.
+            Paste an itemized receipt or purchase list, upload screenshots, or press Cmd+V / Ctrl+V to paste a screenshot from clipboard. Review and categorize everything before saving.
           </p>
         </div>
 
@@ -938,7 +938,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
             <Input
               value={descriptionPrefix}
               onChange={(e) => setDescriptionPrefix(e.target.value)}
-              placeholder="e.g. [Shopee]"
+              placeholder="e.g. [Groceries]"
             />
           </div>
 

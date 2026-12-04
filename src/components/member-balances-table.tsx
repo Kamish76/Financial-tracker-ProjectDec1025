@@ -1,16 +1,26 @@
+import Link from 'next/link'
 import type { MemberBalance } from '@/lib/finance'
 import { formatCurrency } from '@/lib/utils'
 
 type Props = {
   members: MemberBalance[]
   currency?: string
+  organizationId?: string
 }
 
-export function MemberBalancesTable({ members, currency }: Props) {
+export function MemberBalancesTable({ members, currency, organizationId }: Props) {
   if (!members || members.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">
-        No members found for this organization.
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-dashed px-4 py-4 text-sm text-muted-foreground">
+        <span>No members found for this organization yet.</span>
+        {organizationId && (
+          <Link
+            href={`/organizations/${organizationId}/members`}
+            className="text-xs font-semibold text-accent-strong hover:underline shrink-0"
+          >
+            Invite members →
+          </Link>
+        )}
       </div>
     )
   }

@@ -163,7 +163,7 @@ export async function MemberBalancesSection({
         <CardDescription>Business funds held and outstanding personal contributions.</CardDescription>
       </CardHeader>
       <CardContent>
-        <MemberBalancesTable members={stats.members} currency={currency} />
+        <MemberBalancesTable members={stats.members} currency={currency} organizationId={organizationId} />
       </CardContent>
     </Card>
   )
