@@ -294,7 +294,7 @@ function AuthForm() {
                   <p className="text-xs text-muted-foreground">
                     {isSignUp
                       ? "Use at least 6 characters. We never store plaintext passwords."
-                      : "Protected by Supabase Auth."}
+                      : "Your credentials are encrypted in transit and at rest."}
                   </p>
                 </div>
               )}

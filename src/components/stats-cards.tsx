@@ -21,16 +21,24 @@ export function StatsCards({ totals, currency, totalOwedToMembers = 0 }: StatPro
       subtitle: 'Net organization cash currently available',
     },
     {
-      label: 'Free Cash (After Members)',
+      label: 'Available Free Cash',
       value: freeCash,
-      subtitle: `Owed to members: ${formatCurrency(totalOwedToMembers, currency)}`,
+      subtitle: `After reimbursing members (${formatCurrency(totalOwedToMembers, currency)} owed)`,
     },
   ]
 
   const secondaryItems: Array<{ label: string; value: number; subtitle?: string; semantic?: boolean }> = [
-    { label: 'Total Income', value: totals.totalIncome },
-    { label: 'Actual Expenses (no capital)', value: totals.actualExpensesWithoutCapital },
-    { label: 'Capital', value: totals.expensesCapital },
+    { label: 'Total Income', value: totals.totalIncome, subtitle: 'All recorded revenue' },
+    {
+      label: 'Operating Expenses',
+      value: totals.actualExpensesWithoutCapital,
+      subtitle: 'Spending excluding member capital',
+    },
+    {
+      label: 'Member Capital',
+      value: totals.expensesCapital,
+      subtitle: 'Out-of-pocket member contributions',
+    },
     {
       label: 'Net Profit & Margin',
       value: netProfit,

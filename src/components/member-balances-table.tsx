@@ -21,8 +21,8 @@ export function MemberBalancesTable({ members, currency }: Props) {
         <thead className="bg-muted/40">
           <tr>
             <th scope="col" className="px-3 py-2 text-left font-medium text-muted-foreground">Member</th>
-            <th scope="col" className="px-3 py-2 text-right font-medium text-muted-foreground">Business Held</th>
-            <th scope="col" className="px-3 py-2 text-right font-medium text-muted-foreground">Outstanding</th>
+            <th scope="col" className="px-3 py-2 text-right font-medium text-muted-foreground">Cash Held</th>
+            <th scope="col" className="px-3 py-2 text-right font-medium text-muted-foreground">Owed to Member</th>
           </tr>
         </thead>
         <tbody>
