@@ -72,6 +72,7 @@ describe("updateSession SEO & verification bypass", () => {
 
   it.each([
     "/",
+    "/auth/reset-password",
     "/privacy",
     "/terms",
     "/google6ea4dd9211964129.html",

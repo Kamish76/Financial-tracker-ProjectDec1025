@@ -94,7 +94,7 @@ const bentoFeatures = [
   },
 ];
 
-const faqItems = [
+export const HOME_FAQ_ITEMS = [
   {
     question: "How is OrgFinance different from a standard expense tracker?",
     answer:
@@ -361,7 +361,7 @@ export function Features() {
         </div>
 
         <div className="mx-auto max-w-4xl divide-y divide-border rounded-2xl border border-border/80 bg-card/90">
-          {faqItems.map((item) => (
+          {HOME_FAQ_ITEMS.map((item) => (
             <div key={item.question} className="p-6 space-y-2">
               <h3 className="text-base sm:text-lg font-semibold text-foreground text-balance">
                 {item.question}
