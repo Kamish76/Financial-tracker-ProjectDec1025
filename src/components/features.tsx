@@ -147,7 +147,7 @@ export function Features() {
                 <div className="inline-flex items-center gap-2.5 rounded-xl bg-accent/12 px-3 py-1.5 text-accent-strong">
                   <Building2 className="h-5 w-5" aria-hidden />
                   <span className="text-xs font-semibold uppercase tracking-wider">
-                    Multi-Tenant Mode
+                    Shared Team Mode
                   </span>
                 </div>
                 <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">
@@ -178,31 +178,31 @@ export function Features() {
               </ul>
 
               {/* Mini Visual Preview for Organization Mode */}
-              <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
+              <div className="rounded-xl bg-muted/40 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-foreground">Member Accountability</span>
-                  <span className="font-mono text-[11px] text-muted-foreground">
+                  <span className="font-mono text-xs text-muted-foreground">
                     Code: ORGF-92K4-X8P1
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div className="flex items-center justify-between rounded-lg border border-border/60 bg-card px-3 py-2 min-w-0">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-border/50 pt-2.5">
+                  <div className="flex items-center justify-between min-w-0">
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-foreground truncate">
                         Samira R.
                       </p>
-                      <p className="text-[11px] text-muted-foreground">Out-of-pocket</p>
+                      <p className="text-xs text-muted-foreground">Out-of-pocket</p>
                     </div>
                     <span className="font-mono text-xs font-semibold tabular-nums text-accent-strong">
                       +$480.00
                     </span>
                   </div>
-                  <div className="flex items-center justify-between rounded-lg border border-border/60 bg-card px-3 py-2 min-w-0">
+                  <div className="flex items-center justify-between min-w-0">
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-foreground truncate">
                         Marco D.
                       </p>
-                      <p className="text-[11px] text-muted-foreground">Held allocation</p>
+                      <p className="text-xs text-muted-foreground">Held allocation</p>
                     </div>
                     <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
                       $300.00
@@ -220,7 +220,7 @@ export function Features() {
                 <div className="inline-flex items-center gap-2.5 rounded-xl bg-accent/12 px-3 py-1.5 text-accent-strong">
                   <Wallet className="h-5 w-5" aria-hidden />
                   <span className="text-xs font-semibold uppercase tracking-wider">
-                    Single-Tenant Mode
+                    Personal Mode
                   </span>
                 </div>
                 <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">
@@ -251,36 +251,36 @@ export function Features() {
               </ul>
 
               {/* Mini Visual Preview for Personal Wallet Mode */}
-              <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
+              <div className="rounded-xl bg-muted/40 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-foreground">Active Sub-Accounts</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-accent-strong font-medium">
+                  <span className="inline-flex items-center gap-1 text-xs text-accent-strong font-medium">
                     <ArrowLeftRight className="h-3 w-3" aria-hidden />
                     Instant Transfers
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="rounded-lg border border-border/60 bg-card px-2.5 py-2 min-w-0">
-                    <p className="text-[11px] font-medium text-muted-foreground truncate">
+                <div className="grid grid-cols-3 gap-3 border-t border-border/50 pt-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-muted-foreground truncate">
                       Cash
                     </p>
-                    <p className="font-mono text-xs font-semibold tabular-nums text-foreground truncate">
+                    <p className="font-mono text-xs font-semibold tabular-nums text-foreground">
                       $420.00
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border/60 bg-card px-2.5 py-2 min-w-0">
-                    <p className="text-[11px] font-medium text-muted-foreground truncate">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-muted-foreground truncate">
                       Checking
                     </p>
-                    <p className="font-mono text-xs font-semibold tabular-nums text-foreground truncate">
+                    <p className="font-mono text-xs font-semibold tabular-nums text-foreground">
                       $3,850.00
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border/60 bg-card px-2.5 py-2 min-w-0">
-                    <p className="text-[11px] font-medium text-muted-foreground truncate">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-muted-foreground truncate">
                       Savings
                     </p>
-                    <p className="font-mono text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400 truncate">
+                    <p className="font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                       $6,100.00
                     </p>
                   </div>

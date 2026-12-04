@@ -478,7 +478,7 @@ export function PrivacyPolicyContent() {
                   In financial tracking, accidental deletion of accounts can corrupt accounting history and member contribution balances. To protect your financial audit trails, OrgFinance enforces the following safeguard:
                 </p>
 
-                <div className="rounded-xl border-l-4 border-l-accent border border-border/70 bg-background/60 p-5 space-y-2">
+                <div className="rounded-xl border border-accent/30 bg-accent/5 p-5 space-y-2">
                   <div className="font-semibold text-foreground text-sm flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 text-accent" />
                     Account Deletion Safeguard
