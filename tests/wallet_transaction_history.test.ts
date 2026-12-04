@@ -94,8 +94,8 @@ describe('Separation of Organization and Wallet Transaction History', () => {
         'src/app/(authenticated)/organizations/[id]/records/transactions-list.tsx'
       )
       const listContent = fs.readFileSync(listPath, 'utf8')
-      expect(listContent).toContain('th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Member</th>')
-      expect(listContent).toContain('th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Funded By</th>')
+      expect(listContent).toContain('>Member</th>')
+      expect(listContent).toContain('>Funded By</th>')
       expect(listContent).toContain('canManage')
     })
 

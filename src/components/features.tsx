@@ -81,16 +81,44 @@ const bentoFeatures = [
     description:
       "Start immediately with seeded income and expense categories or create your own. Removing a category cleans up future dropdowns while preserving labels on past transactions.",
     span: "lg:col-span-1",
-    highlights: ["Preset Seeding", "Audit-Safe Labels"],
+    highlights: ["Ready-Made Categories", "Audit-Safe Labels"],
   },
   {
     icon: Shield,
-    badge: "Enterprise-Grade Foundation",
-    title: "Row-Level Security & Always-On Uptime",
+    badge: "Privacy & Reliability",
+    title: "Isolated Workspaces & Complete Audit Trail",
     description:
-      "Every workspace is isolated at the PostgreSQL layer via Supabase Row-Level Security (RLS) policies and backed by automated daily health-check heartbeats so your ledger is always ready.",
+      "Every organization and personal wallet is strictly isolated per workspace so only authorized members see your ledger—with reliable daily uptime and timestamped transaction history.",
     span: "lg:col-span-3",
-    highlights: ["Supabase RLS Isolation", "Automated Keep-Alive Cron", "Full Audit Trail"],
+    highlights: ["Private Per-Workspace Data", "Timestamped History", "Role-Based Access"],
+  },
+];
+
+export const HOME_FAQ_ITEMS = [
+  {
+    question: "How is OrgFinance different from a standard expense tracker?",
+    answer:
+      "Standard trackers lump all spending together. OrgFinance separates expenses paid from an organization's cash on hand from out-of-pocket member contributions, so you always see accurate Cash on Hand, Net Profit, and exactly how much each member is owed.",
+  },
+  {
+    question: "Can I use OrgFinance just for my personal finances?",
+    answer:
+      "Yes. Personal Wallet Mode gives you a dedicated single-user workspace with zero team clutter. It starts with a default Cash account, supports unlimited bank, savings, and e-wallet sub-accounts, and lets you transfer balances between them.",
+  },
+  {
+    question: "How does member reimbursement tracking work for clubs and teams?",
+    answer:
+      "When a member pays for an organization expense out of pocket, record it under that member. OrgFinance automatically updates their reimbursement balance and deducts it when you log a refund, keeping the treasury transparent for everyone.",
+  },
+  {
+    question: "Can I import receipts or bulk bills instead of typing items one by one?",
+    answer:
+      "Yes. Use Bulk Import to paste an itemized list or press Ctrl+V / Cmd+V to paste receipt screenshots directly from your clipboard. Built-in OCR extracts line items and applies your saved keyword category rules automatically.",
+  },
+  {
+    question: "Is OrgFinance free to use?",
+    answer:
+      "Yes. You can create an account, set up organization workspaces with invite codes, and manage your Personal Wallet for free.",
   },
 ];
 
@@ -290,17 +318,17 @@ export function Features() {
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/12 text-accent-strong ring-1 ring-accent/25">
                       <Icon className="h-5 w-5" aria-hidden />
                     </div>
-                    <span className="rounded-full border border-border/70 bg-background/70 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    <span className="rounded-full border border-border/70 bg-background/70 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                       {feature.badge}
                     </span>
                   </div>
-                  <CardTitle className="text-xl font-semibold text-foreground">
+                  <CardTitle className="text-xl font-semibold text-foreground text-balance">
                     {feature.title}
                   </CardTitle>
                 </CardHeader>
 
                 <CardContent className="space-y-4">
-                  <CardDescription className="text-sm leading-relaxed">
+                  <CardDescription className="text-sm leading-relaxed max-w-[65ch] text-pretty">
                     {feature.description}
                   </CardDescription>
 
@@ -321,22 +349,43 @@ export function Features() {
         </div>
       </section>
 
-      {/* Section 3: Closing CTA Banner */}
+      {/* Section 3: Frequently Asked Questions (#faq) */}
+      <section id="faq" className="scroll-mt-20 space-y-10">
+        <div className="mx-auto max-w-3xl text-center space-y-3">
+          <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl text-balance">
+            Frequently asked questions
+          </h2>
+          <p className="text-base sm:text-lg text-muted-foreground">
+            Clear answers on shared organization treasuries, member reimbursements, and Personal Wallet mode.
+          </p>
+        </div>
+
+        <div className="mx-auto max-w-4xl divide-y divide-border rounded-2xl border border-border/80 bg-card/90">
+          {HOME_FAQ_ITEMS.map((item) => (
+            <div key={item.question} className="p-6 space-y-2">
+              <h3 className="text-base sm:text-lg font-semibold text-foreground text-balance">
+                {item.question}
+              </h3>
+              <p className="text-sm leading-relaxed text-muted-foreground max-w-[68ch] text-pretty">
+                {item.answer}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Section 4: Closing CTA Banner */}
       <section className="relative overflow-hidden rounded-3xl border border-border/80 bg-card px-6 py-12 sm:px-12 sm:py-16 text-center shadow-sm">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 -top-24 mx-auto h-48 max-w-xl rounded-full bg-accent/15 blur-3xl"
-        />
         <div className="relative mx-auto max-w-2xl space-y-6">
           <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-4xl text-balance">
             Ready to bring clarity to your organization or personal wallet?
           </h2>
-          <p className="text-base sm:text-lg text-muted-foreground">
+          <p className="text-base sm:text-lg text-muted-foreground text-pretty">
             Create an organization workspace, join your team with an invite code, or spin up your private Personal Wallet in seconds.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 [flex-wrap:balance]">
             <Button size="lg" className="gap-2 px-7 shadow-xs" asChild>
-              <Link href="/auth">
+              <Link href="/auth?mode=signup" rel="nofollow">
                 Get started now
                 <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
@@ -346,11 +395,7 @@ export function Features() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground pt-2">
-            Powered by{" "}
-            <span className="font-semibold text-foreground">Next.js 16</span>,{" "}
-            <span className="font-semibold text-foreground">Supabase RLS</span>,{" "}
-            <span className="font-semibold text-foreground">TypeScript</span>, and{" "}
-            <span className="font-semibold text-foreground">Tailwind CSS v4</span>
+            Every transaction tied to a clear fund source, member, and account.
           </p>
         </div>
       </section>

@@ -5,7 +5,7 @@ export const SITE_NAME = "OrgFinance";
 export const DEFAULT_TITLE =
   "OrgFinance — Organization & Personal Wallet Finance Tracker";
 export const DEFAULT_DESCRIPTION =
-  "Track multi-tenant organization cashflow, member contributions, reimbursements, and personal wallet sub-accounts in one real-time ledger.";
+  "Track shared organization treasuries, member reimbursements, and personal wallet sub-accounts with receipt OCR import in one real-time ledger.";
 export const OG_IMAGE_PATH = "/opengraph-image";
 
 export function buildSocialMetadata(
@@ -53,14 +53,15 @@ export function buildPageMetadata({
   noIndex = false,
 }: BuildPageMetadataInput): Metadata {
   const fullTitle = title ? `${title} | ${SITE_NAME}` : DEFAULT_TITLE;
+  const canonicalUrl = path === "/" ? `${SITE_URL}/` : `${SITE_URL}${path}`;
 
   return {
     title: title ? title : { absolute: DEFAULT_TITLE },
     description,
     alternates: {
-      canonical: path,
+      canonical: canonicalUrl,
     },
-    ...buildSocialMetadata(fullTitle, description, path),
+    ...buildSocialMetadata(fullTitle, description, canonicalUrl),
     ...(noIndex ? { robots: { index: false, follow: false } } : {}),
   };
 }

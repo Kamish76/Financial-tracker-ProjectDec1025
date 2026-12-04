@@ -27,7 +27,7 @@ export function FilteredStatsCard({ stats, isLoading = false, currency }: Filter
 
   if (isLoading) {
     return (
-      <div className="sticky top-0 z-10 mb-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-2">
+      <div className="mb-4 py-2">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 animate-pulse">
           {[1, 2, 3, 4].map((i) => (
             <Card key={i}>
@@ -46,7 +46,7 @@ export function FilteredStatsCard({ stats, isLoading = false, currency }: Filter
 
   if (!stats || stats.count === 0) {
     return (
-      <div className="sticky top-0 z-10 mb-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-2">
+      <div className="mb-4 py-2">
         <Card>
           <CardContent className="pt-6">
             <p className="text-sm text-muted-foreground text-center">
@@ -84,7 +84,7 @@ export function FilteredStatsCard({ stats, isLoading = false, currency }: Filter
   ]
 
   return (
-    <div className="sticky top-0 z-10 mb-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-2 space-y-3">
+    <div className="mb-4 py-2 space-y-3">
       {/* Main stats cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {mainCards.map((card) => (
@@ -93,7 +93,7 @@ export function FilteredStatsCard({ stats, isLoading = false, currency }: Filter
               <CardTitle className="text-sm text-muted-foreground">{card.label}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className={`text-2xl font-semibold text-foreground ${card.highlight || ""}`}>
+              <div className={`text-2xl font-semibold tabular-nums text-foreground ${card.highlight || ""}`}>
                 {card.value}
               </div>
             </CardContent>

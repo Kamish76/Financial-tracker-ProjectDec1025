@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { cookies } from 'next/headers'
 import { SidebarProvider, SidebarInset, SidebarTrigger } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/app-sidebar'
@@ -27,17 +28,19 @@ export default async function AuthenticatedLayout({
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
       <AppSidebar walletId={walletId} />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-4" />
           <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold">OrgFinance</h1>
+            <Link href="/organizations" className="text-sm font-semibold text-foreground hover:opacity-80 transition-opacity">
+              OrgFinance
+            </Link>
           </div>
         </header>
-        <main className="flex flex-1 flex-col gap-4 p-4 md:p-6">
+        <div className="flex flex-1 flex-col gap-4 p-4 md:p-6 min-w-0">
           {children}
-        </main>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   )

@@ -1,7 +1,7 @@
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { Hero } from "@/components/hero";
-import { Features } from "@/components/features";
+import { Features, HOME_FAQ_ITEMS } from "@/components/features";
 import {
   buildPageMetadata,
   DEFAULT_DESCRIPTION,
@@ -15,22 +15,43 @@ export const metadata = buildPageMetadata({
 
 const structuredData = {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: SITE_NAME,
-  applicationCategory: "FinanceApplication",
-  operatingSystem: "Web",
-  url: SITE_URL,
-  description: DEFAULT_DESCRIPTION,
-  publisher: {
-    "@type": "Organization",
-    name: "Studio 402",
-    url: "https://studio402.de",
-  },
-  offers: {
-    "@type": "Offer",
-    price: "0",
-    priceCurrency: "USD",
-  },
+  "@graph": [
+    {
+      "@type": "WebSite",
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+      description: DEFAULT_DESCRIPTION,
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: SITE_NAME,
+      applicationCategory: "FinanceApplication",
+      operatingSystem: "Web",
+      url: `${SITE_URL}/`,
+      description: DEFAULT_DESCRIPTION,
+      publisher: {
+        "@type": "Organization",
+        name: "Studio 402",
+        url: "https://studio402.de",
+      },
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: HOME_FAQ_ITEMS.map((item) => ({
+        "@type": "Question",
+        name: item.question,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: item.answer,
+        },
+      })),
+    },
+  ],
 };
 
 export default function Home() {

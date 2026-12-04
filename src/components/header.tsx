@@ -8,8 +8,9 @@ import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/theme-toggle'
 
 const navigationLinks = [
-  { label: 'Workspace Modes', href: '#modes' },
-  { label: 'Features', href: '#features' },
+  { label: 'Workspace Modes', href: '/#modes' },
+  { label: 'Features', href: '/#features' },
+  { label: 'FAQ', href: '/#faq' },
   { label: 'Privacy', href: '/privacy' },
 ]
 
@@ -47,10 +48,10 @@ export function Header() {
             {/* Desktop Auth Buttons */}
             <div className="hidden md:flex items-center gap-2">
               <Button variant="ghost" size="sm" asChild>
-                <Link href="/auth">Sign in</Link>
+                <Link href="/auth" rel="nofollow">Sign in</Link>
               </Button>
               <Button size="sm" className="gap-1.5 shadow-xs" asChild>
-                <Link href="/auth">
+                <Link href="/auth?mode=signup" rel="nofollow">
                   Get started
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                 </Link>
@@ -88,10 +89,10 @@ export function Header() {
             ))}
             <div className="pt-3 border-t border-border/50 grid gap-2">
               <Button variant="ghost" size="sm" className="w-full justify-center" asChild>
-                <Link href="/auth">Sign in</Link>
+                <Link href="/auth" rel="nofollow">Sign in</Link>
               </Button>
               <Button size="sm" className="w-full justify-center gap-1.5" asChild>
-                <Link href="/auth">
+                <Link href="/auth?mode=signup" rel="nofollow">
                   Get started
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                 </Link>
