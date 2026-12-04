@@ -48,19 +48,6 @@ function getWalletBadge(type: string) {
   }
 }
 
-function getWalletIcon(type: string) {
-  switch (type) {
-    case "income":
-      return <span className="text-emerald-600 dark:text-emerald-400 font-semibold">+</span>
-    case "expense_personal":
-    case "expense_business":
-    case "expense":
-      return <span className="text-rose-600 dark:text-rose-400 font-semibold">-</span>
-    default:
-      return null
-  }
-}
-
 function formatDate(dateString: string) {
   return new Date(dateString).toLocaleDateString("en-US", {
     month: "short",
@@ -137,7 +124,7 @@ export function WalletTransactionsList({
                 key={tx.id}
                 className="hover:bg-muted/50 transition-colors"
               >
-                <td className="px-6 py-4 text-sm text-foreground">
+                <td className="px-4 py-3.5 text-sm text-foreground whitespace-nowrap">
                   {formatDate(tx.occurred_at)}
                 </td>
                 <td className="px-6 py-4 text-sm">
@@ -175,20 +162,17 @@ export function WalletTransactionsList({
                     <span className="text-muted-foreground">—</span>
                   )}
                 </td>
-                <td className="px-6 py-4 text-sm font-semibold text-right">
-                  <div className="flex items-center justify-end gap-2">
-                    {getWalletIcon(tx.type)}
-                    <span className={
-                      tx.type === 'income'
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : tx.type === 'transfer'
-                        ? 'text-purple-600 dark:text-purple-400'
-                        : 'text-rose-600 dark:text-rose-400'
-                    }>
-                      {tx.type === 'income' ? '+ ' : tx.type === 'transfer' ? '' : '- '}
-                      {formatCurrency(tx.amount, currency)}
-                    </span>
-                  </div>
+                <td className="px-4 py-3.5 text-sm font-semibold text-right whitespace-nowrap tabular-nums">
+                  <span className={
+                    tx.type === 'income'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : tx.type === 'transfer'
+                      ? 'text-purple-700 dark:text-purple-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }>
+                    {tx.type === 'income' ? '+ ' : tx.type === 'transfer' ? '' : '- '}
+                    {formatCurrency(tx.amount, currency)}
+                  </span>
                 </td>
                 <td className="px-6 py-4 text-sm text-center">
                   <DropdownMenu>
