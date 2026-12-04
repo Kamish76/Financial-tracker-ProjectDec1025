@@ -339,6 +339,43 @@ describe('Unit Tests: Financial Accounting Calculations & Precision', () => {
       const response = await DELETE()
       expect(response.status).toBe(401)
     })
+
+    it('returns 200 with found: false on GET /api/delete-account when authenticated user has no pending request', async () => {
+      vi.spyOn(supabaseServer, 'createClient').mockImplementation(async () => {
+        return {
+          auth: {
+            getUser: async () => ({
+              data: { user: { id: 'user-1', email: 'user@example.com' } },
+              error: null,
+            }),
+          },
+        } as unknown as Awaited<ReturnType<typeof supabaseServer.createClient>>
+      })
+
+      const mockChain = {
+        select: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+      }
+
+      vi.spyOn(supabaseServer, 'createAdminClient').mockImplementation(() => {
+        return {
+          from: () => mockChain,
+        } as unknown as ReturnType<typeof supabaseServer.createAdminClient>
+      })
+
+      const { GET } = await import('@/app/api/delete-account/route')
+      const fakeRequest = new Request('http://localhost/api/delete-account', {
+        method: 'GET',
+      })
+
+      const response = await GET(fakeRequest as unknown as import('next/server').NextRequest)
+      expect(response.status).toBe(200)
+      const data = await response.json()
+      expect(data.found).toBe(false)
+      expect(data.request).toBeNull()
+    })
   })
 
   describe('Transaction Modal & Period Insights Helpers', () => {

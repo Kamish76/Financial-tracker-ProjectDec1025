@@ -1,7 +1,19 @@
 'use client'
 
 import Link from 'next/link'
-import { Building2, User, LogOut, Settings, Moon, Sun, WalletCards } from 'lucide-react'
+import {
+  Building2,
+  User,
+  LogOut,
+  Settings,
+  Moon,
+  Sun,
+  WalletCards,
+  LayoutDashboard,
+  ReceiptText,
+  ListPlus,
+  Landmark,
+} from 'lucide-react'
 import { OrgFinanceLogoMark } from '@/components/brand-logo'
 import {
   Sidebar,
@@ -24,6 +36,7 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
   const searchParams = useSearchParams()
   const router = useRouter()
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
+  const [logoutError, setLogoutError] = useState<string | null>(null)
 
   const walletUrl = walletId
     ? `/organizations/${walletId}`
@@ -46,6 +59,57 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
       icon: User,
     },
   ]
+
+  // Detect active workspace ID when inside /organizations/[id] (excluding /create and /join)
+  const workspaceMatch = pathname.match(/^\/organizations\/([^/]+)/)
+  const candidateId = workspaceMatch?.[1] ?? null
+  const activeWorkspaceId =
+    candidateId && candidateId !== 'create' && candidateId !== 'join'
+      ? candidateId
+      : null
+  const isCurrentWorkspaceWallet = Boolean(
+    activeWorkspaceId && walletId && activeWorkspaceId === walletId
+  )
+
+  const workspaceItems = activeWorkspaceId
+    ? [
+        {
+          title: 'Overview',
+          url: `/organizations/${activeWorkspaceId}`,
+          icon: LayoutDashboard,
+          exact: true,
+        },
+        {
+          title: 'Records',
+          url: `/organizations/${activeWorkspaceId}/records`,
+          icon: ReceiptText,
+          exact: false,
+        },
+        ...(isCurrentWorkspaceWallet
+          ? [
+              {
+                title: 'Sub Accounts',
+                url: `/organizations/${activeWorkspaceId}/accounts`,
+                icon: Landmark,
+                exact: false,
+              },
+            ]
+          : [
+              {
+                title: 'Bulk Import',
+                url: `/organizations/${activeWorkspaceId}/bulk-import`,
+                icon: ListPlus,
+                exact: false,
+              },
+            ]),
+        {
+          title: isCurrentWorkspaceWallet ? 'Wallet Settings' : 'Workspace Settings',
+          url: `/organizations/${activeWorkspaceId}/settings`,
+          icon: Settings,
+          exact: false,
+        },
+      ]
+    : []
 
   const isWalletActive = walletId
     ? pathname === `/organizations/${walletId}` ||
@@ -90,11 +154,17 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
   }, [])
 
   const handleLogout = async () => {
+    setLogoutError(null)
     try {
-      await supabase.auth.signOut()
+      const { error } = await supabase.auth.signOut()
+      if (error) {
+        setLogoutError('Sign out failed. Please try again.')
+        return
+      }
       router.push('/auth')
     } catch (error) {
       console.error('Error signing out:', error)
+      setLogoutError('Sign out failed. Please try again.')
     }
   }
 
@@ -106,6 +176,8 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
     setTheme(newTheme)
     window.dispatchEvent(new Event('storage'))
   }
+
+  const themeLabel = theme === 'dark' ? 'Light Mode' : 'Dark Mode'
 
   return (
     <Sidebar collapsible="icon">
@@ -144,7 +216,7 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
                 const isActive = isItemActive(item.title, item.url)
                 return (
                   <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild isActive={isActive}>
+                    <SidebarMenuButton asChild isActive={isActive} tooltip={item.title}>
                       <Link href={item.url}>
                         <item.icon />
                         <span>{item.title}</span>
@@ -157,23 +229,46 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
           </SidebarGroupContent>
         </SidebarGroup>
 
+        {workspaceItems.length > 0 && (
+          <SidebarGroup>
+            <SidebarGroupLabel>
+              {isCurrentWorkspaceWallet ? 'Current Wallet' : 'Current Workspace'}
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {workspaceItems.map((item) => {
+                  const isActive = item.exact
+                    ? pathname === item.url
+                    : pathname === item.url || pathname.startsWith(`${item.url}/`)
+                  return (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton asChild isActive={isActive} tooltip={item.title}>
+                        <Link href={item.url}>
+                          <item.icon />
+                          <span>{item.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+
         <SidebarGroup>
-          <SidebarGroupLabel>Settings</SidebarGroupLabel>
+          <SidebarGroupLabel>Appearance</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link href="/settings">
-                    <Settings />
-                    <span>Settings</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              
-              <SidebarMenuItem>
-                <SidebarMenuButton onClick={handleThemeToggle} className="w-full cursor-pointer">
-                    {theme === 'dark' ? <Sun /> : <Moon />}
-                  <span>Theme</span>
+                <SidebarMenuButton
+                  onClick={handleThemeToggle}
+                  tooltip={themeLabel}
+                  aria-pressed={theme === 'dark'}
+                  className="w-full cursor-pointer"
+                >
+                  {theme === 'dark' ? <Sun /> : <Moon />}
+                  <span>{themeLabel}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -182,9 +277,21 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
       </SidebarContent>
 
       <SidebarFooter>
+        {logoutError && (
+          <p
+            role="alert"
+            className="px-2 pb-1 text-xs text-destructive group-data-[collapsible=icon]:hidden"
+          >
+            {logoutError}
+          </p>
+        )}
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton onClick={handleLogout} className="w-full cursor-pointer">
+            <SidebarMenuButton
+              onClick={handleLogout}
+              tooltip="Logout"
+              className="w-full cursor-pointer"
+            >
               <LogOut />
               <span>Logout</span>
             </SidebarMenuButton>

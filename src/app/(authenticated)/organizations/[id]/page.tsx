@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, ListPlus, ScrollText, Settings } from 'lucide-react'
+import { ArrowLeftRight, ListPlus, Lock, ScrollText } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,7 +13,6 @@ import { AddExpenseSheet } from './add-expense-sheet'
 import { RefundSheet } from './refund-sheet'
 import { CustomizableDashboard, type DashboardSection } from './customizable-dashboard'
 import { WalletQuickActions } from './wallet-quick-actions'
-import { ManageCategoriesButton } from './manage-categories-button'
 import {
   MemberBalancesSection,
   OverviewStatsSection,
@@ -71,7 +70,7 @@ export default async function OrganizationFinancePage({ params }: PageProps) {
           <div className="space-y-1">
             <CardTitle>Quick actions</CardTitle>
             <CardDescription>
-              Quick actions open sheets for fast entry. Add income, expenses, and refunds.
+              Record income, expenses, refunds, or bulk-import itemized bills.
             </CardDescription>
           </div>
           <div className="rounded-full bg-accent-strong text-white p-2">
@@ -79,82 +78,47 @@ export default async function OrganizationFinancePage({ params }: PageProps) {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="grid gap-3 md:grid-cols-2">
+      <CardContent>
         {canManage ? (
-          <AddIncomeSheet
-            organizationId={id}
-            organizationDescription={organization?.description}
-            currency={organization?.currency}
-          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <AddIncomeSheet
+              organizationId={id}
+              organizationDescription={organization?.description}
+              currency={organization?.currency}
+            />
+            <AddExpenseSheet
+              organizationId={id}
+              organizationDescription={organization?.description}
+              currency={organization?.currency}
+            />
+            <RefundSheet organizationId={id} currency={organization?.currency} />
+            <Button
+              asChild
+              variant="outline"
+              className="w-full justify-start gap-2"
+              aria-label="Bulk import or itemize bill"
+            >
+              <Link href={`/organizations/${id}/bulk-import`}>
+                <ListPlus className="h-4 w-4" />
+                Bulk Import / Itemize Bill
+              </Link>
+            </Button>
+          </div>
         ) : (
-          <Button type="button" className="w-full justify-start gap-2" disabled aria-disabled>
-            Add income (insufficient permissions)
-          </Button>
-        )}
-        {canManage ? (
-          <AddExpenseSheet
-            organizationId={id}
-            organizationDescription={organization?.description}
-            currency={organization?.currency}
-          />
-        ) : (
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full justify-start gap-2"
-            disabled
-            aria-disabled
-          >
-            Add expense (insufficient permissions)
-          </Button>
-        )}
-        {canManage ? (
-          <RefundSheet organizationId={id} currency={organization?.currency} />
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full justify-start gap-2"
-            disabled
-            aria-disabled
-          >
-            Refund (insufficient permissions)
-          </Button>
-        )}
-        <Button
-          asChild
-          className="w-full justify-start gap-2"
-          aria-label="Go to full records"
-        >
-          <Link href={`/organizations/${id}/records`}>
-            <ScrollText className="h-4 w-4" />
-            View full records
-          </Link>
-        </Button>
-        <Button
-          asChild
-          variant="outline"
-          className="w-full justify-start gap-2"
-          aria-label="Manage organization settings"
-        >
-          <Link href={`/organizations/${id}/settings`}>
-            <Settings className="h-4 w-4" />
-            Manage Settings
-          </Link>
-        </Button>
-        <ManageCategoriesButton organizationId={id} disabled={!canManage} />
-        {canManage && (
-          <Button
-            asChild
-            variant="outline"
-            className="w-full justify-start gap-2 md:col-span-2"
-            aria-label="Bulk import or itemize bill"
-          >
-            <Link href={`/organizations/${id}/bulk-import`}>
-              <ListPlus className="h-4 w-4" />
-              Bulk Import / Itemize Bill
-            </Link>
-          </Button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border/70 bg-muted/40 p-4">
+            <div className="flex items-start gap-2.5 text-sm text-muted-foreground">
+              <Lock className="h-4 w-4 shrink-0 mt-0.5" aria-hidden />
+              <span>
+                You have read-only access in this organization. Only owners and admins can record new transactions.
+              </span>
+            </div>
+            <Button asChild variant="outline" size="sm" className="shrink-0 self-start sm:self-auto gap-2">
+              <Link href={`/organizations/${id}/records`}>
+                <ScrollText className="h-4 w-4" />
+                View records
+              </Link>
+            </Button>
+          </div>
         )}
       </CardContent>
     </Card>
@@ -198,7 +162,7 @@ export default async function OrganizationFinancePage({ params }: PageProps) {
   ]
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col gap-6 ${isWallet ? 'pb-24' : ''}`}>
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
           <Link href="/organizations" className="hover:text-foreground">
@@ -207,7 +171,7 @@ export default async function OrganizationFinancePage({ params }: PageProps) {
           <span>/</span>
           <span className="text-foreground font-medium">{organization?.name ?? 'Organization'}</span>
           {isWallet && (
-            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
+            <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
               Wallet
             </span>
           )}
@@ -217,8 +181,8 @@ export default async function OrganizationFinancePage({ params }: PageProps) {
         </h1>
         <p className="text-muted-foreground max-w-2xl">
           {isWallet
-            ? 'Manage your personal finances in a private wallet UI. Collaboration and invite features are hidden here.'
-            : 'Manage income and expenses for this organization. Use the quick actions below to open modals for adding entries or back tracking. View the full ledger in the dedicated records page.'}
+            ? 'Track your personal accounts, transfers, and daily spending in one private workspace.'
+            : 'Manage income, expenses, and member balances for this organization.'}
         </p>
       </div>
 

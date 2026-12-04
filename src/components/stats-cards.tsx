@@ -14,38 +14,86 @@ export function StatsCards({ totals, currency, totalOwedToMembers = 0 }: StatPro
     totals.totalIncome > 0 ? (netProfit / totals.totalIncome) * 100 : null
   const freeCash = totals.cashOnHand - totalOwedToMembers
 
-  const items: Array<{ label: string; value: number; subtitle?: string }> = [
-    { label: 'Total Income', value: totals.totalIncome },
-    { label: 'Actual Expenses (no capital)', value: totals.actualExpensesWithoutCapital },
-    { label: 'Cash on Hand', value: totals.cashOnHand },
-    { label: 'Capital', value: totals.expensesCapital },
+  const primaryItems: Array<{ label: string; value: number; subtitle?: string }> = [
+    {
+      label: 'Cash on Hand',
+      value: totals.cashOnHand,
+      subtitle: 'Net organization cash currently available',
+    },
+    {
+      label: 'Available Free Cash',
+      value: freeCash,
+      subtitle: `After reimbursing members (${formatCurrency(totalOwedToMembers, currency)} owed)`,
+    },
+  ]
+
+  const secondaryItems: Array<{ label: string; value: number; subtitle?: string; semantic?: boolean }> = [
+    { label: 'Total Income', value: totals.totalIncome, subtitle: 'All recorded revenue' },
+    {
+      label: 'Operating Expenses',
+      value: totals.actualExpensesWithoutCapital,
+      subtitle: 'Spending excluding member capital',
+    },
+    {
+      label: 'Member Capital',
+      value: totals.expensesCapital,
+      subtitle: 'Out-of-pocket member contributions',
+    },
     {
       label: 'Net Profit & Margin',
       value: netProfit,
       subtitle: marginPct === null ? 'No income recorded' : `${marginPct.toFixed(1)}% operating margin`,
-    },
-    {
-      label: 'Free Cash (After Members)',
-      value: freeCash,
-      subtitle: `Owed to members: ${formatCurrency(totalOwedToMembers, currency)}`,
+      semantic: true,
     },
   ]
 
+  const semanticValueClass = (value: number) => {
+    if (value < 0) return 'text-rose-600 dark:text-rose-400'
+    if (value > 0) return 'text-emerald-700 dark:text-emerald-400'
+    return 'text-muted-foreground'
+  }
+
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map((it) => (
-        <Card key={it.label}>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-muted-foreground">{it.label}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-semibold text-foreground">{formatCurrency(it.value, currency)}</div>
-            {it.subtitle && (
-              <p className="text-xs text-muted-foreground mt-1">{it.subtitle}</p>
-            )}
-          </CardContent>
-        </Card>
-      ))}
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        {primaryItems.map((it) => (
+          <Card key={it.label} className="border-border/90 bg-card shadow-sm">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">{it.label}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className={`text-3xl font-bold tracking-tight tabular-nums ${semanticValueClass(it.value)}`}>
+                {formatCurrency(it.value, currency)}
+              </div>
+              {it.subtitle && (
+                <p className="text-xs text-muted-foreground mt-1">{it.subtitle}</p>
+              )}
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {secondaryItems.map((it) => (
+          <Card key={it.label}>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">{it.label}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div
+                className={`text-xl font-semibold tabular-nums ${
+                  it.semantic ? semanticValueClass(it.value) : 'text-foreground'
+                }`}
+              >
+                {formatCurrency(it.value, currency)}
+              </div>
+              {it.subtitle && (
+                <p className="text-xs text-muted-foreground mt-1">{it.subtitle}</p>
+              )}
+            </CardContent>
+          </Card>
+        ))}
+      </div>
     </div>
   )
 }

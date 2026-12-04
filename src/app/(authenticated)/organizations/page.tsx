@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/guards'
 import Link from 'next/link'
-import { Plus, Building2, Users, Crown, Shield, User } from 'lucide-react'
+import { Plus, Building2, Users, Crown, Shield, User, WalletCards } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { isWalletOrganization, stripWalletMarker } from '@/lib/wallet'
@@ -12,14 +12,30 @@ export const dynamic = 'force-dynamic'
 // Helper to get role badge
 function RoleBadge({ role }: { role: string }) {
   const config = {
-    owner: { icon: Crown, label: 'Owner', className: 'bg-amber-100 text-amber-700' },
-    admin: { icon: Shield, label: 'Admin', className: 'bg-blue-100 text-blue-700' },
-    member: { icon: User, label: 'Member', className: 'bg-gray-100 text-gray-700' },
-  }[role] || { icon: User, label: role, className: 'bg-gray-100 text-gray-700' }
+    owner: {
+      icon: Crown,
+      label: 'Owner',
+      className: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
+    },
+    admin: {
+      icon: Shield,
+      label: 'Admin',
+      className: 'bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300',
+    },
+    member: {
+      icon: User,
+      label: 'Member',
+      className: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+    },
+  }[role] || {
+    icon: User,
+    label: role,
+    className: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  }
 
   const Icon = config.icon
   return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${config.className}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${config.className}`}>
       <Icon className="h-3 w-3" />
       {config.label}
     </span>
@@ -131,14 +147,14 @@ export default async function OrganizationsPage() {
   return (
     <div className="min-h-screen">
       <div className="container mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-3xl font-semibold text-foreground">My Organizations</h1>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-semibold text-foreground">My Organizations</h1>
             <p className="text-muted-foreground mt-1">
               Manage your financial organizations and workspaces
             </p>
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-2 sm:gap-3 shrink-0">
             <Button variant="outline" asChild>
               <Link href="/organizations/join">
                 <Plus className="mr-2 h-4 w-4" />
@@ -172,7 +188,7 @@ export default async function OrganizationsPage() {
               <CardDescription className="text-center max-w-md mb-6">
                 You&apos;re not part of any organizations. Join an existing organization or create a new one to get started with tracking finances.
               </CardDescription>
-              <div className="flex gap-3">
+              <div className="flex flex-wrap justify-center gap-3">
                 <Button asChild>
                   <Link href="/organizations/join">
                     <Plus className="mr-2 h-4 w-4" />
@@ -196,44 +212,59 @@ export default async function OrganizationsPage() {
           </Card>
         ) : (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {validOrganizations.map((org) => (
-              <Card key={org.id} className="hover:shadow-md transition-shadow">
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="rounded-lg bg-accent-strong text-white p-2">
-                        <Building2 className="h-5 w-5 text-white" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <CardTitle className="text-lg">{org.name}</CardTitle>
-                          {isWalletOrganization(org.description) && (
-                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                              Wallet
-                            </span>
+            {validOrganizations.map((org) => {
+              const isWallet = isWalletOrganization(org.description)
+              return (
+                <Card key={org.id} className="flex flex-col h-full hover:shadow-md transition-shadow">
+                  <CardHeader>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div
+                          className={`rounded-lg p-2 shrink-0 text-white ${
+                            isWallet
+                              ? 'bg-emerald-600 dark:bg-emerald-500'
+                              : 'bg-accent-strong'
+                          }`}
+                        >
+                          {isWallet ? (
+                            <WalletCards className="h-5 w-5 text-white" />
+                          ) : (
+                            <Building2 className="h-5 w-5 text-white" />
                           )}
                         </div>
-                        <div className="flex items-center gap-2 mt-1">
-                          <CardDescription className="flex items-center gap-1">
-                            <Users className="h-3 w-3" />
-                            {org.member_count} {org.member_count === 1 ? 'member' : 'members'}
-                          </CardDescription>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <CardTitle className="text-lg leading-snug break-words">
+                              {org.name}
+                            </CardTitle>
+                            {isWallet && (
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                Wallet
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 mt-1">
+                            <CardDescription className="flex items-center gap-1">
+                              <Users className="h-3 w-3" />
+                              {org.member_count} {org.member_count === 1 ? 'member' : 'members'}
+                            </CardDescription>
+                          </div>
                         </div>
                       </div>
+                      <RoleBadge role={org.role} />
                     </div>
-                    <RoleBadge role={org.role} />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground line-clamp-2">
-                    {stripWalletMarker(org.description) || 'No description'}
-                  </p>
-                  <div className="mt-4 flex items-center gap-2">
-                    <OrganizationLinkButton orgId={org.id} />
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  </CardHeader>
+                  <CardContent className="flex flex-1 flex-col">
+                    <p className="text-sm text-muted-foreground line-clamp-2">
+                      {stripWalletMarker(org.description) || 'No description'}
+                    </p>
+                    <div className="mt-auto pt-4 flex items-center gap-2">
+                      <OrganizationLinkButton orgId={org.id} />
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
           </div>
         )}
       </div>

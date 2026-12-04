@@ -128,23 +128,23 @@ export function TransactionsList({
   }
 
   return (
-    <div className="border border-border rounded-lg overflow-hidden bg-card">
-      <div className="overflow-x-auto">
+    <div className="w-full min-w-0 border border-border rounded-lg overflow-hidden bg-card">
+      <div className="w-full overflow-x-auto">
         <table className="w-full">
           <thead>
             <tr className="border-b border-border bg-muted/50">
-              <th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Date</th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Type</th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Description</th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Category</th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Account</th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Member</th>
+              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Date</th>
+              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Type</th>
+              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Description</th>
+              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Category</th>
+              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Account</th>
+              <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Member</th>
               {!isWallet && (
-                <th className="px-6 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">Funded By</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Funded By</th>
               )}
-              <th className="px-6 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">Amount</th>
+              <th className="px-4 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Amount</th>
               {canManage && (
-                <th className="px-6 py-3 text-center text-xs font-semibold text-muted-foreground uppercase tracking-wider">Actions</th>
+                <th className="px-4 py-3 text-center text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Actions</th>
               )}
             </tr>
           </thead>
@@ -156,19 +156,19 @@ export function TransactionsList({
                 key={tx.id}
                 className={`${getTransactionColor()} transition-colors`}
               >
-                <td className="px-6 py-4 text-sm text-foreground">
+                <td className="px-4 py-3.5 text-sm text-foreground whitespace-nowrap">
                   {formatDate(tx.occurred_at)}
                 </td>
-                <td className="px-6 py-4 text-sm">
+                <td className="px-4 py-3.5 text-sm whitespace-nowrap">
                   {getTransactionBadge(tx.type)}
                 </td>
-                <td className="px-6 py-4 text-sm text-foreground">
+                <td className="px-4 py-3.5 text-sm text-foreground max-w-[260px]">
                   {tx.description || "—"}
                 </td>
-                <td className="px-6 py-4 text-sm text-muted-foreground">
+                <td className="px-4 py-3.5 text-sm text-muted-foreground whitespace-nowrap">
                   {tx.category_ref?.normalized_name || tx.category || "—"}
                 </td>
-                <td className="px-6 py-4 text-sm">
+                <td className="px-4 py-3.5 text-sm whitespace-nowrap">
                   {tx.transfer_to_account_ref?.name ? (
                     <div className="inline-flex items-center gap-1 font-medium text-purple-700 dark:text-purple-300">
                       <span className="rounded-md bg-purple-100 dark:bg-purple-950/50 px-2 py-0.5 text-xs border border-purple-200 dark:border-purple-800">
@@ -184,22 +184,22 @@ export function TransactionsList({
                     <span className="text-muted-foreground">—</span>
                   )}
                 </td>
-                <td className="px-6 py-4 text-sm text-muted-foreground">
+                <td className="px-4 py-3.5 text-sm text-muted-foreground whitespace-nowrap">
                   {tx.funded_by_user?.full_name || tx.funded_by_user?.email || "Organization"}
                 </td>
                 {!isWallet && (
-                  <td className="px-6 py-4 text-sm text-muted-foreground">
+                  <td className="px-4 py-3.5 text-sm text-muted-foreground whitespace-nowrap">
                     <span className="capitalize">{tx.funded_by_type}</span>
                   </td>
                 )}
-                <td className="px-6 py-4 text-sm font-semibold text-right text-foreground">
-                  <div className="flex items-center justify-end gap-2">
+                <td className="px-4 py-3.5 text-sm font-semibold text-right text-foreground whitespace-nowrap tabular-nums">
+                  <div className="flex items-center justify-end gap-1.5">
                     {getTransactionIcon(tx.type)}
                     {formatCurrency(tx.amount, currency)}
                   </div>
                 </td>
                 {canManage && (
-                  <td className="px-6 py-4 text-sm text-center">
+                  <td className="px-4 py-3.5 text-sm text-center whitespace-nowrap">
                     {canMutateRow ? (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>

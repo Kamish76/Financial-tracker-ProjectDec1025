@@ -1,12 +1,14 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
 	Building2,
 	Calendar,
 	Users,
 	Shield,
+	AlertCircle,
 	AlertTriangle,
 	Trash2,
 	UserCog,
@@ -134,6 +136,7 @@ export function OrganizationSettings({
 	const [deleteInitialDialogOpen, setDeleteInitialDialogOpen] = useState(false)
 	const [selectedInitialTx, setSelectedInitialTx] = useState<string | null>(null)
 	const [isDeletingInitial, startDeletingInitial] = useTransition()
+	const [actionError, setActionError] = useState<string | null>(null)
 
 	const formatDate = (dateString: string) => {
 		return new Date(dateString).toLocaleDateString('en-US', {
@@ -163,6 +166,7 @@ export function OrganizationSettings({
 	const handleDeleteInitialTransaction = async () => {
 		if (!selectedInitialTx) return
 
+		setActionError(null)
 		startDeletingInitial(async () => {
 			const result = await deleteInitialTransaction({
 				organizationId: organization.id,
@@ -170,7 +174,7 @@ export function OrganizationSettings({
 			})
 
 			if (result && 'error' in result) {
-				alert(result.error)
+				setActionError(result.error || 'Failed to delete initial transaction')
 			} else {
 				setDeleteInitialDialogOpen(false)
 				setSelectedInitialTx(null)
@@ -192,17 +196,18 @@ export function OrganizationSettings({
 		.filter((m) => Boolean(m.user_id))
 
 	const expectedDeletePhrase = isWallet
-		? 'i confirm in deleting the wallet'
-		: 'i confirm in deleting the organization'
+		? 'delete this wallet'
+		: 'delete this organization'
 
 	const handleDeleteOrganization = async () => {
 		if (
 			deleteConfirmName !== organization.name ||
-			deleteConfirmPhrase.toLowerCase() !== expectedDeletePhrase
+			deleteConfirmPhrase.trim().toLowerCase() !== expectedDeletePhrase
 		) {
 			return
 		}
 
+		setActionError(null)
 		setIsDeleting(true)
 		try {
 			const response = await fetch(`/api/organization/${organization.id}`, {
@@ -214,21 +219,22 @@ export function OrganizationSettings({
 				router.refresh()
 			} else {
 				const data = await response.json()
-				alert(data.error || 'Failed to delete organization')
+				setActionError(data.error || 'Failed to delete organization')
 			}
 		} catch (error) {
 			console.error('Error deleting organization:', error)
-			alert('An error occurred while deleting the organization')
+			setActionError('An error occurred while deleting the organization')
 		} finally {
 			setIsDeleting(false)
 		}
 	}
 
 	const handleLeaveOrganization = () => {
+		setActionError(null)
 		startLeaving(async () => {
 			const result = await leaveOrganization(organization.id)
 			if (result && 'error' in result) {
-				alert(result.error)
+				setActionError(result.error || 'Failed to leave organization')
 			} else {
 				setLeaveDialogOpen(false)
 				router.push('/organizations')
@@ -240,6 +246,7 @@ export function OrganizationSettings({
 	const handleTransferOwnership = async () => {
 		if (!selectedNewOwner || transferConfirmation !== organization.name) return
 
+		setActionError(null)
 		setIsTransferring(true)
 		try {
 			const response = await fetch(`/api/organization/${organization.id}/transfer-ownership`, {
@@ -253,11 +260,11 @@ export function OrganizationSettings({
 				router.refresh()
 			} else {
 				const data = await response.json()
-				alert(data.error || 'Failed to transfer ownership')
+				setActionError(data.error || 'Failed to transfer ownership')
 			}
 		} catch (error) {
 			console.error('Error transferring ownership:', error)
-			alert('An error occurred while transferring ownership')
+			setActionError('An error occurred while transferring ownership')
 		} finally {
 			setIsTransferring(false)
 		}
@@ -265,22 +272,38 @@ export function OrganizationSettings({
 
 	const selectedMember = transferableMembers.find((m) => m.user_id === selectedNewOwner)
 
-	const deleteButtonDisabled =
-		deleteConfirmName !== organization.name ||
-		deleteConfirmPhrase.toLowerCase() !== expectedDeletePhrase ||
-		isDeleting
+	const nameMatches = deleteConfirmName === organization.name
+	const phraseMatches = deleteConfirmPhrase.trim().toLowerCase() === expectedDeletePhrase
+	const deleteButtonDisabled = !nameMatches || !phraseMatches || isDeleting
 
 	return (
 		<div className="container mx-auto py-6 px-4 max-w-4xl">
 			{/* Back Button */}
-			<Button
-				variant="ghost"
-				onClick={() => router.push(`/organizations/${organization.id}`)}
-				className="mb-6"
-			>
-				<ArrowLeft className="h-4 w-4 mr-2" />
-				Back to Dashboard
+			<Button asChild variant="ghost" className="mb-6">
+				<Link href={`/organizations/${organization.id}`}>
+					<ArrowLeft className="h-4 w-4 mr-2" />
+					Back to Dashboard
+				</Link>
 			</Button>
+
+			{actionError && (
+				<div
+					role="alert"
+					className="mb-6 flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+				>
+					<div className="flex items-center gap-2">
+						<AlertCircle className="h-4 w-4 shrink-0" />
+						<span>{actionError}</span>
+					</div>
+					<button
+						type="button"
+						onClick={() => setActionError(null)}
+						className="text-xs font-semibold hover:underline shrink-0"
+					>
+						Dismiss
+					</button>
+				</div>
+			)}
 
 			{/* Page Header */}
 			<div className="mb-8">
@@ -298,9 +321,9 @@ export function OrganizationSettings({
 				{/* Organization Info Card */}
 				<Card>
 					<CardHeader>
-						<div className="flex items-center justify-between">
+						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 							<div className="flex items-center gap-3">
-								<div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
+								<div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center shrink-0">
 									{isWallet ? (
 										<Wallet className="h-5 w-5 text-primary" />
 									) : (
@@ -421,8 +444,10 @@ export function OrganizationSettings({
 										</CardDescription>
 									</div>
 								</div>
-								<Button onClick={() => router.push(`/organizations/${organization.id}/accounts`)}>
-									Manage Accounts
+								<Button asChild>
+									<Link href={`/organizations/${organization.id}/accounts`}>
+										Manage Accounts
+									</Link>
 								</Button>
 							</div>
 						</CardHeader>
@@ -466,46 +491,8 @@ export function OrganizationSettings({
 						</CardHeader>
 						<CardContent className="space-y-4">
 							<p className="text-sm text-muted-foreground">
-								Categories are separated into Income and Expense so you only see relevant options when recording transactions. You can also unify duplicate or misspelled categories across existing records.
+								Categories are separated into Income and Expense so you only see relevant options when recording transactions. Click Manage Categories to add, rename, or unify categories across existing records.
 							</p>
-
-							{isWallet && (
-								<div className="space-y-2">
-									<div>
-										<span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block mb-1.5">
-											Income Categories
-										</span>
-										<div className="flex flex-wrap gap-1.5">
-											{['Salary', 'Freelance', 'Investments', 'Gifts', 'Other Income'].map((cat) => (
-												<Badge
-													key={cat}
-													variant="secondary"
-													className="text-xs font-normal bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-												>
-													{cat}
-												</Badge>
-											))}
-										</div>
-									</div>
-
-									<div className="pt-2 border-t border-border/50">
-										<span className="text-xs font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wider block mb-1.5">
-											Expense Categories
-										</span>
-										<div className="flex flex-wrap gap-1.5">
-											{['Food & Dining', 'Housing', 'Transportation', 'Utilities', 'Other Expense'].map((cat) => (
-												<Badge
-													key={cat}
-													variant="secondary"
-													className="text-xs font-normal bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
-												>
-													{cat}
-												</Badge>
-											))}
-										</div>
-									</div>
-								</div>
-							)}
 
 							<ManageCategoriesDialog
 								open={manageCategoriesOpen}
@@ -532,11 +519,11 @@ export function OrganizationSettings({
 										</CardDescription>
 									</div>
 								</div>
-								<Button
-									onClick={() => router.push(`/organizations/${organization.id}/members`)}
-								>
-									<UserCog className="h-4 w-4 mr-2" />
-									Manage Members
+								<Button asChild>
+									<Link href={`/organizations/${organization.id}/members`}>
+										<UserCog className="h-4 w-4 mr-2" />
+										Manage Members
+									</Link>
 								</Button>
 							</div>
 						</CardHeader>
@@ -570,10 +557,10 @@ export function OrganizationSettings({
 										</CardDescription>
 									</div>
 								</div>
-								<Button
-									onClick={() => router.push(`/organizations/${organization.id}/settings/holdings`)}
-								>
-									Manage Allocations
+								<Button asChild>
+									<Link href={`/organizations/${organization.id}/settings/holdings`}>
+										Manage Allocations
+									</Link>
 								</Button>
 							</div>
 						</CardHeader>
@@ -666,7 +653,7 @@ export function OrganizationSettings({
 										return (
 											<div
 												key={tx.id}
-												className="flex items-center justify-between p-3 border rounded-lg hover:bg-accent/50 transition-colors"
+												className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors"
 											>
 												<div className="flex-1 space-y-1">
 													<div className="flex items-center gap-2">
@@ -705,6 +692,7 @@ export function OrganizationSettings({
 													<Button
 														variant="ghost"
 														size="sm"
+														aria-label={`Delete initial ${typeInfo.label} transaction`}
 														onClick={() => {
 															setSelectedInitialTx(tx.id)
 															setDeleteInitialDialogOpen(true)
@@ -739,7 +727,7 @@ export function OrganizationSettings({
 							</div>
 						</CardHeader>
 						<CardContent>
-							<div className="flex items-center justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
+							<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
 								<div className="flex items-start gap-3">
 									<LogOut className="h-5 w-5 text-destructive mt-0.5" />
 									<div>
@@ -749,7 +737,13 @@ export function OrganizationSettings({
 										</p>
 									</div>
 								</div>
-								<Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
+								<Dialog
+									open={leaveDialogOpen}
+									onOpenChange={(open) => {
+										setLeaveDialogOpen(open)
+										setActionError(null)
+									}}
+								>
 									<DialogTrigger asChild>
 										<Button variant="destructive">Leave Organization</Button>
 									</DialogTrigger>
@@ -760,6 +754,15 @@ export function OrganizationSettings({
 												Are you sure you want to leave <strong>{organization.name}</strong>? You will no longer have access to its dashboard or records unless re-invited.
 											</DialogDescription>
 										</DialogHeader>
+										{actionError && (
+											<div
+												role="alert"
+												className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+											>
+												<AlertCircle className="h-4 w-4 shrink-0" />
+												<span>{actionError}</span>
+											</div>
+										)}
 										<DialogFooter>
 											<Button
 												variant="outline"
@@ -802,7 +805,7 @@ export function OrganizationSettings({
 						<CardContent className="space-y-4">
 							{/* Transfer Ownership - hide for Wallet */}
 							{!isWallet && (
-								<div className="flex items-center justify-between p-4 border rounded-lg">
+								<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border rounded-lg">
 									<div className="flex items-start gap-3">
 										<UserCog className="h-5 w-5 text-muted-foreground mt-0.5" />
 										<div>
@@ -812,7 +815,13 @@ export function OrganizationSettings({
 											</p>
 										</div>
 									</div>
-									<Dialog open={transferDialogOpen} onOpenChange={setTransferDialogOpen}>
+									<Dialog
+										open={transferDialogOpen}
+										onOpenChange={(open) => {
+											setTransferDialogOpen(open)
+											setActionError(null)
+										}}
+									>
 										<DialogTrigger asChild>
 											<Button variant="outline">Transfer</Button>
 										</DialogTrigger>
@@ -825,37 +834,61 @@ export function OrganizationSettings({
 												</DialogDescription>
 											</DialogHeader>
 											<div className="space-y-4 py-4">
-												<div className="space-y-2">
-													<Label>Select New Owner</Label>
-													<Select value={selectedNewOwner} onValueChange={setSelectedNewOwner}>
-														<SelectTrigger className="w-full">
-															<SelectValue placeholder="Choose a member..." />
-														</SelectTrigger>
-														<SelectContent>
-															{transferableMembers.map((member) => (
-																<SelectItem key={member.user_id} value={member.user_id}>
-																	{member.user.name} ({member.user.email}) - {member.role}
-																</SelectItem>
-															))}
-														</SelectContent>
-													</Select>
-													{selectedMember && (
-														<p className="text-sm text-muted-foreground">
-															<strong>{selectedMember.user.name}</strong> will become the new owner.
-														</p>
-													)}
-												</div>
-												<div className="space-y-2">
-													<Label>
-														Type <strong className="text-foreground">{organization.name}</strong> to
-														confirm
-													</Label>
-													<Input
-														value={transferConfirmation}
-														onChange={(e) => setTransferConfirmation(e.target.value)}
-														placeholder="Enter organization name"
-													/>
-												</div>
+												{actionError && (
+													<div
+														role="alert"
+														className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+													>
+														<AlertCircle className="h-4 w-4 shrink-0" />
+														<span>{actionError}</span>
+													</div>
+												)}
+												{transferableMembers.length === 0 ? (
+													<div className="rounded-lg border border-border/70 bg-muted/40 p-4 text-sm text-muted-foreground">
+														No other active members are available. Invite a member first to transfer ownership.
+													</div>
+												) : (
+													<>
+														<div className="space-y-2">
+															<Label htmlFor="transfer-new-owner">Select New Owner</Label>
+															<Select value={selectedNewOwner} onValueChange={setSelectedNewOwner}>
+																<SelectTrigger id="transfer-new-owner" className="w-full">
+																	<SelectValue placeholder="Choose a member..." />
+																</SelectTrigger>
+																<SelectContent>
+																	{transferableMembers.map((member) => (
+																		<SelectItem key={member.user_id} value={member.user_id}>
+																			{member.user.name} ({member.user.email}) - {member.role}
+																		</SelectItem>
+																	))}
+																</SelectContent>
+															</Select>
+															{selectedMember && (
+																<p className="text-sm text-muted-foreground">
+																	<strong>{selectedMember.user.name}</strong> will become the new owner.
+																</p>
+															)}
+														</div>
+														<div className="space-y-2">
+															<Label htmlFor="transfer-confirm-org-name">
+																Type <strong className="text-foreground">{organization.name}</strong> to
+																confirm
+															</Label>
+															<Input
+																id="transfer-confirm-org-name"
+																value={transferConfirmation}
+																onChange={(e) => setTransferConfirmation(e.target.value)}
+																placeholder="Enter organization name"
+															/>
+															{transferConfirmation.length > 0 &&
+																transferConfirmation !== organization.name && (
+																	<p className="text-xs text-destructive">
+																		Must match &ldquo;{organization.name}&rdquo; exactly.
+																	</p>
+																)}
+														</div>
+													</>
+												)}
 											</div>
 											<DialogFooter>
 												<Button
@@ -886,7 +919,7 @@ export function OrganizationSettings({
 							)}
 
 							{/* Delete Organization / Personal Wallet */}
-							<div className="flex items-center justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
+							<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
 								<div className="flex items-start gap-3">
 									<Trash2 className="h-5 w-5 text-destructive mt-0.5" />
 									<div>
@@ -900,7 +933,13 @@ export function OrganizationSettings({
 										</p>
 									</div>
 								</div>
-								<Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+								<Dialog
+									open={deleteDialogOpen}
+									onOpenChange={(open) => {
+										setDeleteDialogOpen(open)
+										setActionError(null)
+									}}
+								>
 									<DialogTrigger asChild>
 										<Button variant="destructive">Delete</Button>
 									</DialogTrigger>
@@ -932,20 +971,35 @@ export function OrganizationSettings({
 												</ul>
 											)}
 											<div className="mt-4 space-y-4">
+												{actionError && (
+													<div
+														role="alert"
+														className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+													>
+														<AlertCircle className="h-4 w-4 shrink-0" />
+														<span>{actionError}</span>
+													</div>
+												)}
 												<div className="space-y-2">
-													<Label>
+													<Label htmlFor="delete-confirm-org-name">
 														Type <strong className="text-foreground">{organization.name}</strong> to
 														confirm
 													</Label>
 													<Input
+														id="delete-confirm-org-name"
 														value={deleteConfirmName}
 														onChange={(e) => setDeleteConfirmName(e.target.value)}
 														placeholder={isWallet ? 'Enter wallet name' : 'Enter organization name'}
 														className="border-destructive/50 focus-visible:ring-destructive/50"
 													/>
+													{deleteConfirmName.length > 0 && !nameMatches && (
+														<p className="text-xs text-destructive">
+															Does not match &ldquo;{organization.name}&rdquo; yet.
+														</p>
+													)}
 												</div>
 												<div className="space-y-2">
-													<Label>
+													<Label htmlFor="delete-confirm-org-phrase">
 														Type{' '}
 														<strong className="text-foreground">
 															{expectedDeletePhrase}
@@ -953,11 +1007,17 @@ export function OrganizationSettings({
 														to confirm
 													</Label>
 													<Input
+														id="delete-confirm-org-phrase"
 														value={deleteConfirmPhrase}
 														onChange={(e) => setDeleteConfirmPhrase(e.target.value)}
 														placeholder={expectedDeletePhrase}
 														className="border-destructive/50 focus-visible:ring-destructive/50"
 													/>
+													{deleteConfirmPhrase.length > 0 && !phraseMatches && (
+														<p className="text-xs text-destructive">
+															Must match &ldquo;{expectedDeletePhrase}&rdquo;.
+														</p>
+													)}
 												</div>
 											</div>
 										</div>
@@ -1000,7 +1060,13 @@ export function OrganizationSettings({
 			/>
 
 			{/* Delete Initial Transaction Dialog */}
-			<Dialog open={deleteInitialDialogOpen} onOpenChange={setDeleteInitialDialogOpen}>
+			<Dialog
+				open={deleteInitialDialogOpen}
+				onOpenChange={(open) => {
+					setDeleteInitialDialogOpen(open)
+					setActionError(null)
+				}}
+			>
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Delete Initial Transaction</DialogTitle>
@@ -1008,6 +1074,15 @@ export function OrganizationSettings({
 							Are you sure you want to delete this initial transaction? This action cannot be undone.
 						</DialogDescription>
 					</DialogHeader>
+					{actionError && (
+						<div
+							role="alert"
+							className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+						>
+							<AlertCircle className="h-4 w-4 shrink-0" />
+							<span>{actionError}</span>
+						</div>
+					)}
 					<DialogFooter>
 						<Button
 							variant="outline"

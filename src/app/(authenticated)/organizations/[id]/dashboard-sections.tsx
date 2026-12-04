@@ -50,7 +50,7 @@ function typeBadge(type: string, isWallet?: boolean) {
     expense: { label: 'Expense', className: 'text-rose-600 bg-rose-50 dark:text-rose-400 dark:bg-rose-950/40' },
     held_allocate: { label: 'Allocation +', className: 'text-blue-600 bg-blue-50 dark:text-blue-400 dark:bg-blue-950/40' },
     held_return: { label: 'Allocation −', className: 'text-purple-600 bg-purple-50 dark:text-purple-400 dark:bg-purple-950/40' },
-    transfer: { label: 'Transfer', className: 'text-purple-600 bg-purple-50 dark:text-purple-400 dark:bg-purple-950/40' },
+    transfer: { label: 'Transfer', className: 'text-sky-700 bg-sky-50 dark:text-sky-400 dark:bg-sky-950/40' },
   }
 
   return map[type] || { label: type, className: 'text-slate-700 bg-slate-100 dark:text-slate-300 dark:bg-slate-800' }
@@ -163,7 +163,7 @@ export async function MemberBalancesSection({
         <CardDescription>Business funds held and outstanding personal contributions.</CardDescription>
       </CardHeader>
       <CardContent>
-        <MemberBalancesTable members={stats.members} currency={currency} />
+        <MemberBalancesTable members={stats.members} currency={currency} organizationId={organizationId} />
       </CardContent>
     </Card>
   )

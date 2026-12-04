@@ -134,7 +134,7 @@ export function PrivacyPolicyContent() {
                 </Badge>
                 <Users className="h-5 w-5 text-accent" />
               </div>
-              <CardTitle className="text-lg pt-2">Strict Tenant Isolation</CardTitle>
+              <CardTitle as="h2" className="text-lg pt-2">Strict Tenant Isolation</CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground leading-relaxed">
@@ -151,7 +151,7 @@ export function PrivacyPolicyContent() {
                 </Badge>
                 <History className="h-5 w-5 text-accent" />
               </div>
-              <CardTitle className="text-lg pt-2">Archiving Over Deletion</CardTitle>
+              <CardTitle as="h2" className="text-lg pt-2">Archiving Over Deletion</CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground leading-relaxed">
@@ -168,7 +168,7 @@ export function PrivacyPolicyContent() {
                 </Badge>
                 <Lock className="h-5 w-5 text-accent" />
               </div>
-              <CardTitle className="text-lg pt-2">Private Wallet Mode</CardTitle>
+              <CardTitle as="h2" className="text-lg pt-2">Private Wallet Mode</CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground leading-relaxed">
@@ -231,7 +231,7 @@ export function PrivacyPolicyContent() {
                       onClick={() => scrollToSection(item.id)}
                       className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition-all ${
                         isActive
-                          ? 'bg-accent/15 text-foreground border-l-2 border-accent'
+                          ? 'bg-accent/15 text-foreground font-semibold'
                           : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
                       }`}
                     >
@@ -254,7 +254,7 @@ export function PrivacyPolicyContent() {
               </p>
               <a
                 href="mailto:hello@orgfinance.com?subject=Privacy%20Policy%20Inquiry"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-accent-strong hover:underline"
               >
                 Contact Data Protection Officer
                 <ArrowRight className="h-3 w-3" />
@@ -281,13 +281,13 @@ export function PrivacyPolicyContent() {
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
+              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed max-w-[58ch]">
                 <p>
                   OrgFinance collects information required to provide financial tracking, team accountability, and personal ledger management. The data we collect depends on whether you use our multi-tenant business features or Personal Wallet Mode:
                 </p>
 
                 <div className="grid gap-4 sm:grid-cols-2 pt-2">
-                  <div className="rounded-xl border border-border/70 bg-background/60 p-4 space-y-2">
+                  <div className="rounded-xl bg-muted/40 p-4 space-y-2">
                     <h3 className="font-semibold text-foreground text-sm flex items-center gap-2">
                       <Users className="h-4 w-4 text-accent" />
                       Account & Identity Data
@@ -297,7 +297,7 @@ export function PrivacyPolicyContent() {
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-border/70 bg-background/60 p-4 space-y-2">
+                  <div className="rounded-xl bg-muted/40 p-4 space-y-2">
                     <h3 className="font-semibold text-foreground text-sm flex items-center gap-2">
                       <FileText className="h-4 w-4 text-accent" />
                       Financial & Ledger Data
@@ -336,7 +336,7 @@ export function PrivacyPolicyContent() {
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
+              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed max-w-[58ch]">
                 <p>
                   We use the information we collect exclusively to operate, maintain, and enhance OrgFinance. We do <strong className="text-foreground">not</strong> use your financial transactions for advertising or profiling.
                 </p>
@@ -391,12 +391,12 @@ export function PrivacyPolicyContent() {
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
+              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed max-w-[58ch]">
                 <p>
                   OrgFinance is architected around <strong className="text-foreground">multi-tenant isolation</strong>. When you create or join an organization, your financial data is scoped to that tenant ID:
                 </p>
 
-                <div className="rounded-xl border border-border/80 bg-background/80 p-5 space-y-3">
+                <div className="rounded-xl bg-muted/40 p-5 space-y-3">
                   <div className="flex items-center gap-2 text-foreground font-semibold">
                     <ShieldCheck className="h-5 w-5 text-accent" />
                     Server-Side Guard Verification Pattern
@@ -431,20 +431,20 @@ export function PrivacyPolicyContent() {
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
+              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed max-w-[58ch]">
                 <p>
                   When you create a workspace configured as a <strong className="text-foreground">Personal Wallet</strong> (<code className="text-xs bg-muted px-1.5 py-0.5 rounded">is_wallet = true</code>), OrgFinance applies strict single-user privacy conventions:
                 </p>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-xl border border-border/70 bg-background/50 p-4 space-y-2">
+                  <div className="rounded-xl bg-muted/40 p-4 space-y-2">
                     <h3 className="font-semibold text-foreground text-sm">UI & Feature Isolation</h3>
                     <p className="text-xs text-muted-foreground">
                       Multi-user business features (such as Member Balances and Quick Team Actions) are hidden. Your wallet sub-accounts and transactions remain visible only to you.
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-border/70 bg-background/50 p-4 space-y-2">
+                  <div className="rounded-xl bg-muted/40 p-4 space-y-2">
                     <h3 className="font-semibold text-foreground text-sm">Default Cash Sub-Account</h3>
                     <p className="text-xs text-muted-foreground">
                       When creating a Personal Wallet, OrgFinance automatically spawns a default <code className="text-xs bg-muted px-1 py-0.5 rounded">&apos;Cash&apos;</code> sub-account with starting value $0. This ledger is private to your user ID.
@@ -473,12 +473,12 @@ export function PrivacyPolicyContent() {
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
+              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed max-w-[58ch]">
                 <p>
                   In financial tracking, accidental deletion of accounts can corrupt accounting history and member contribution balances. To protect your financial audit trails, OrgFinance enforces the following safeguard:
                 </p>
 
-                <div className="rounded-xl border-l-4 border-l-accent border border-border/70 bg-background/60 p-5 space-y-2">
+                <div className="rounded-xl bg-accent/8 p-5 space-y-2">
                   <div className="font-semibold text-foreground text-sm flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 text-accent" />
                     Account Deletion Safeguard
@@ -509,7 +509,7 @@ export function PrivacyPolicyContent() {
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
+              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed max-w-[58ch]">
                 <p>
                   We implement industry-standard security measures to prevent unauthorized access, alteration, or disclosure of your financial data:
                 </p>
@@ -547,7 +547,7 @@ export function PrivacyPolicyContent() {
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
+              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed max-w-[58ch]">
                 <p>
                   We do not sell, rent, or trade your personal information. We only share data in the following limited circumstances:
                 </p>
@@ -581,27 +581,27 @@ export function PrivacyPolicyContent() {
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
+              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed max-w-[58ch]">
                 <p>
                   Depending on your jurisdiction (including GDPR in Europe and CCPA in California), you have the right to:
                 </p>
 
                 <div className="grid gap-3 sm:grid-cols-2 pt-1">
-                  <div className="rounded-lg border border-border/70 bg-background/50 p-3.5 space-y-1">
+                  <div className="rounded-lg bg-muted/40 p-3.5 space-y-1">
                     <div className="font-semibold text-foreground text-sm">Access & Export</div>
                     <p className="text-xs text-muted-foreground">
                       Request an export of your transaction history and organization contributions.
                     </p>
                   </div>
 
-                  <div className="rounded-lg border border-border/70 bg-background/50 p-3.5 space-y-1">
+                  <div className="rounded-lg bg-muted/40 p-3.5 space-y-1">
                     <div className="font-semibold text-foreground text-sm">Correction</div>
                     <p className="text-xs text-muted-foreground">
                       Update your user profile or adjust incorrect transaction entries within your organization.
                     </p>
                   </div>
 
-                  <div className="rounded-lg border border-border/70 bg-background/50 p-3.5 space-y-2">
+                  <div className="rounded-lg bg-muted/40 p-3.5 space-y-2">
                     <div className="font-semibold text-foreground text-sm">Deletion Request</div>
                     <p className="text-xs text-muted-foreground">
                       Request deletion of your account. Note that shared organization ledgers may retain archived records.
@@ -614,7 +614,7 @@ export function PrivacyPolicyContent() {
                     </Link>
                   </div>
 
-                  <div className="rounded-lg border border-border/70 bg-background/50 p-3.5 space-y-1">
+                  <div className="rounded-lg bg-muted/40 p-3.5 space-y-1">
                     <div className="font-semibold text-foreground text-sm">Role Revocation</div>
                     <p className="text-xs text-muted-foreground">
                       Organization owners can remove your membership at any time, revoking access immediately.
@@ -658,7 +658,7 @@ export function PrivacyPolicyContent() {
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
+              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed max-w-[58ch]">
                 <p>
                   OrgFinance uses minimal browser storage to deliver a seamless experience:
                 </p>
@@ -695,16 +695,16 @@ export function PrivacyPolicyContent() {
                 </div>
               </div>
 
-              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed">
+              <div className="space-y-4 text-sm text-muted-foreground leading-relaxed max-w-[58ch]">
                 <p>
                   If you have questions, concerns, or requests regarding this Privacy Policy or how your multi-tenant financial data is handled, please contact our team:
                 </p>
 
-                <div className="rounded-xl border border-border/70 bg-background/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="rounded-xl bg-muted/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="font-semibold text-foreground">OrgFinance Compliance Team</div>
                     <div className="text-xs text-muted-foreground">
-                      Email: <a href="mailto:hello@orgfinance.com" className="text-accent hover:underline">hello@orgfinance.com</a>
+                      Email: <a href="mailto:hello@orgfinance.com" className="text-accent-strong hover:underline">hello@orgfinance.com</a>
                     </div>
                   </div>
                   <Button size="sm" asChild className="gap-2">

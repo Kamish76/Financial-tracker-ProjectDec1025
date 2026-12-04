@@ -31,6 +31,9 @@ type WalletTransactionsListProps = {
   currency?: string
   onEdit: (transaction: Transaction) => void
   onDelete: () => void
+  hasActiveFilters?: boolean
+  onClearFilters?: () => void
+  onAddTransaction?: () => void
 }
 
 function getWalletBadge(type: string) {
@@ -42,22 +45,9 @@ function getWalletBadge(type: string) {
     case "expense":
       return <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400">Expense</Badge>
     case "transfer":
-      return <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-400">Transfer</Badge>
+      return <Badge variant="outline" className="bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-400">Transfer</Badge>
     default:
       return <Badge variant="outline">{type}</Badge>
-  }
-}
-
-function getWalletIcon(type: string) {
-  switch (type) {
-    case "income":
-      return <span className="text-emerald-600 dark:text-emerald-400 font-semibold">+</span>
-    case "expense_personal":
-    case "expense_business":
-    case "expense":
-      return <span className="text-rose-600 dark:text-rose-400 font-semibold">-</span>
-    default:
-      return null
   }
 }
 
@@ -76,6 +66,9 @@ export function WalletTransactionsList({
   currency,
   onEdit,
   onDelete,
+  hasActiveFilters = false,
+  onClearFilters,
+  onAddTransaction,
 }: WalletTransactionsListProps) {
   const [transactionToDelete, setTransactionToDelete] = useState<Transaction | null>(null)
   const [isDeleting, startTransition] = useTransition()
@@ -103,15 +96,31 @@ export function WalletTransactionsList({
   if (isLoading && transactions.length === 0) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="text-gray-500">Loading transactions...</div>
+        <div className="text-sm text-muted-foreground">Loading transactions...</div>
       </div>
     )
   }
 
   if (!isLoading && transactions.length === 0) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <div className="text-gray-500">No transactions found</div>
+      <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border py-12 px-4 text-center">
+        <p className="text-sm font-medium text-foreground">
+          {hasActiveFilters ? "No matching transactions" : "No transactions yet"}
+        </p>
+        <p className="text-xs text-muted-foreground max-w-sm">
+          {hasActiveFilters
+            ? "Try adjusting or clearing your search and filter criteria."
+            : "Record your first income, expense, or transfer to start tracking your wallet."}
+        </p>
+        {hasActiveFilters && onClearFilters ? (
+          <Button type="button" variant="outline" size="sm" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        ) : onAddTransaction ? (
+          <Button type="button" size="sm" onClick={onAddTransaction}>
+            Add Transaction
+          </Button>
+        ) : null}
       </div>
     )
   }
@@ -137,7 +146,7 @@ export function WalletTransactionsList({
                 key={tx.id}
                 className="hover:bg-muted/50 transition-colors"
               >
-                <td className="px-6 py-4 text-sm text-foreground">
+                <td className="px-4 py-3.5 text-sm text-foreground whitespace-nowrap">
                   {formatDate(tx.occurred_at)}
                 </td>
                 <td className="px-6 py-4 text-sm">
@@ -175,20 +184,17 @@ export function WalletTransactionsList({
                     <span className="text-muted-foreground">—</span>
                   )}
                 </td>
-                <td className="px-6 py-4 text-sm font-semibold text-right">
-                  <div className="flex items-center justify-end gap-2">
-                    {getWalletIcon(tx.type)}
-                    <span className={
-                      tx.type === 'income'
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : tx.type === 'transfer'
-                        ? 'text-purple-600 dark:text-purple-400'
-                        : 'text-rose-600 dark:text-rose-400'
-                    }>
-                      {tx.type === 'income' ? '+ ' : tx.type === 'transfer' ? '' : '- '}
-                      {formatCurrency(tx.amount, currency)}
-                    </span>
-                  </div>
+                <td className="px-4 py-3.5 text-sm font-semibold text-right whitespace-nowrap tabular-nums">
+                  <span className={
+                    tx.type === 'income'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : tx.type === 'transfer'
+                      ? 'text-sky-700 dark:text-sky-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }>
+                    {tx.type === 'income' ? '+ ' : tx.type === 'transfer' ? '' : '- '}
+                    {formatCurrency(tx.amount, currency)}
+                  </span>
                 </td>
                 <td className="px-6 py-4 text-sm text-center">
                   <DropdownMenu>
@@ -197,6 +203,7 @@ export function WalletTransactionsList({
                         variant="ghost"
                         size="sm"
                         className="h-8 w-8 p-0"
+                        aria-label={`Actions for ${tx.category || tx.type} transaction`}
                       >
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
@@ -236,7 +243,10 @@ export function WalletTransactionsList({
           </DialogHeader>
 
           {deleteError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700">
+            <div
+              role="alert"
+              className="p-3 bg-destructive/10 border border-destructive/30 rounded text-sm text-destructive"
+            >
               {deleteError}
             </div>
           )}

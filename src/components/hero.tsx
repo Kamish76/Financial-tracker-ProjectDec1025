@@ -24,6 +24,21 @@ function formatNumber(num: number): string {
   return new Intl.NumberFormat("en-US").format(num);
 }
 
+/**
+ * Compact currency display for hero KPIs (e.g. $230.8K) so large totals never truncate
+ */
+function formatCompactCurrency(amount: number): string {
+  if (Math.abs(amount) >= 10_000) {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(amount);
+  }
+  return formatCurrency(amount);
+}
+
 const previewTransactions = [
   {
     id: "tx-1",
@@ -32,7 +47,7 @@ const previewTransactions = [
     badge: "Org Revenue",
     badgeTone: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
     amount: "+$3,200.00",
-    amountTone: "text-emerald-600 dark:text-emerald-400",
+    amountTone: "text-emerald-700 dark:text-emerald-400",
     icon: ArrowDownLeft,
   },
   {
@@ -40,7 +55,7 @@ const previewTransactions = [
     title: "Venue Sound System Deposit",
     meta: "Paid by Alex M. · Out-of-Pocket",
     badge: "Reimbursable",
-    badgeTone: "bg-accent/15 text-accent-strong border-accent/30",
+    badgeTone: "bg-background text-accent-strong border-accent/35",
     amount: "-$640.00",
     amountTone: "text-foreground",
     icon: ArrowUpRight,
@@ -116,7 +131,7 @@ export async function Hero() {
           {/* Primary & Secondary Actions */}
           <div className="flex flex-wrap items-center gap-3 [flex-wrap:balance]">
             <Button size="lg" className="gap-2 px-6 shadow-xs" asChild>
-              <Link href="/auth">
+              <Link href="/auth?mode=signup" rel="nofollow">
                 Start tracking free
                 <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
@@ -130,14 +145,16 @@ export async function Hero() {
           <div className="pt-2">
             <div className="mb-2.5 flex items-center gap-2 text-xs font-medium text-muted-foreground">
               <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                {!isEmpty && (
+                  <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                )}
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
               </span>
               <span>Live platform activity across organizations &amp; wallets</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-2xl border border-border/70 bg-background/60 p-3.5">
-              <div className="flex items-center gap-3 rounded-xl bg-card/70 px-3.5 py-2.5 border border-border/50 min-w-0">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="flex items-center gap-3 rounded-xl bg-muted/40 px-3.5 py-2.5 min-w-0">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/12 text-accent-strong">
                   <Users className="h-4 w-4" aria-hidden />
                 </div>
@@ -148,13 +165,13 @@ export async function Hero() {
                   <p className="font-mono text-lg font-bold tabular-nums text-foreground leading-tight">
                     {formatNumber(stats.organizationCount)}
                   </p>
-                  <p className="text-[11px] text-muted-foreground truncate">
+                  <p className="text-xs text-muted-foreground truncate">
                     {orgDetailText}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 rounded-xl bg-card/70 px-3.5 py-2.5 border border-border/50 min-w-0">
+              <div className="flex items-center gap-3 rounded-xl bg-muted/40 px-3.5 py-2.5 min-w-0">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/12 text-accent-strong">
                   <TrendingUp className="h-4 w-4" aria-hidden />
                 </div>
@@ -162,16 +179,19 @@ export async function Hero() {
                   <p className="text-xs font-medium text-muted-foreground truncate">
                     Contributions
                   </p>
-                  <p className="font-mono text-lg font-bold tabular-nums text-foreground leading-tight truncate">
-                    {formatCurrency(stats.totalContributions)}
+                  <p
+                    className="font-mono text-lg font-bold tabular-nums text-foreground leading-tight"
+                    title={formatCurrency(stats.totalContributions)}
+                  >
+                    {formatCompactCurrency(stats.totalContributions)}
                   </p>
-                  <p className="text-[11px] text-muted-foreground truncate">
+                  <p className="text-xs text-muted-foreground truncate">
                     {contributionsDetailText}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 rounded-xl bg-card/70 px-3.5 py-2.5 border border-border/50 min-w-0">
+              <div className="flex items-center gap-3 rounded-xl bg-muted/40 px-3.5 py-2.5 min-w-0">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/12 text-accent-strong">
                   <Receipt className="h-4 w-4" aria-hidden />
                 </div>
@@ -182,7 +202,7 @@ export async function Hero() {
                   <p className="font-mono text-lg font-bold tabular-nums text-foreground leading-tight">
                     {formatNumber(stats.transactionCount)}
                   </p>
-                  <p className="text-[11px] text-muted-foreground truncate">
+                  <p className="text-xs text-muted-foreground truncate">
                     {transactionsDetailText}
                   </p>
                 </div>
@@ -205,45 +225,45 @@ export async function Hero() {
                     <span className="text-xs font-semibold text-foreground truncate">
                       Apex Student Venture
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
                       <Crown className="h-2.5 w-2.5" aria-hidden />
                       Owner
                     </span>
                   </div>
-                  <p className="text-[11px] text-muted-foreground truncate">
-                    Multi-Tenant Treasury · 8 Active Members
+                  <p className="text-xs text-muted-foreground truncate">
+                    Shared Team Treasury · 8 Active Members
                   </p>
                 </div>
               </div>
 
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
                 <ShieldCheck className="h-3.5 w-3.5 text-accent-strong" aria-hidden />
-                RLS Protected
+                Access Protected
               </span>
             </div>
 
             {/* Balance Split Cards */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="rounded-xl border border-border/70 bg-card p-3.5 space-y-1 min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Org Cash on Hand
                 </p>
-                <p className="font-mono text-xl sm:text-2xl font-bold tabular-nums text-foreground truncate">
+                <p className="font-mono text-xl sm:text-2xl font-bold tabular-nums text-foreground">
                   $14,820.00
                 </p>
-                <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">
                   Net business treasury
                 </p>
               </div>
 
               <div className="rounded-xl border border-border/70 bg-card p-3.5 space-y-1 min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   Member Equity Owed
                 </p>
-                <p className="font-mono text-xl sm:text-2xl font-bold tabular-nums text-accent-strong truncate">
+                <p className="font-mono text-xl sm:text-2xl font-bold tabular-nums text-accent-strong">
                   $1,290.00
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   3 out-of-pocket claims
                 </p>
               </div>
@@ -255,7 +275,7 @@ export async function Hero() {
                 <span className="text-xs font-semibold text-foreground">
                   Recent Accountability Ledger
                 </span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   Source &amp; Fund Verified
                 </span>
               </div>
@@ -276,7 +296,7 @@ export async function Hero() {
                           <p className="text-xs font-semibold text-foreground truncate">
                             {tx.title}
                           </p>
-                          <p className="text-[11px] text-muted-foreground truncate">
+                          <p className="text-xs text-muted-foreground truncate">
                             {tx.meta}
                           </p>
                         </div>
@@ -289,7 +309,7 @@ export async function Hero() {
                           {tx.amount}
                         </span>
                         <span
-                          className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${tx.badgeTone}`}
+                          className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs font-medium ${tx.badgeTone}`}
                         >
                           {tx.badge}
                         </span>
@@ -309,27 +329,27 @@ export async function Hero() {
                     Personal Wallet Sub-Accounts
                   </span>
                 </div>
-                <span className="rounded-full bg-background/80 px-2 py-0.5 text-[10px] font-medium text-accent-strong border border-accent/20">
+                <span className="rounded-full bg-background/80 px-2 py-0.5 text-xs font-medium text-accent-strong border border-accent/20 shrink-0">
                   1-Click Switch
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="rounded-lg bg-card/90 border border-border/60 px-2.5 py-1.5 min-w-0">
-                  <p className="text-[10px] text-muted-foreground truncate">Cash</p>
-                  <p className="font-mono text-xs font-semibold tabular-nums text-foreground truncate">
+                  <p className="text-xs text-muted-foreground truncate">Cash</p>
+                  <p className="font-mono text-xs font-semibold tabular-nums text-foreground">
                     $420.00
                   </p>
                 </div>
                 <div className="rounded-lg bg-card/90 border border-border/60 px-2.5 py-1.5 min-w-0">
-                  <p className="text-[10px] text-muted-foreground truncate">Main Bank</p>
-                  <p className="font-mono text-xs font-semibold tabular-nums text-foreground truncate">
+                  <p className="text-xs text-muted-foreground truncate">Main Bank</p>
+                  <p className="font-mono text-xs font-semibold tabular-nums text-foreground">
                     $3,850.00
                   </p>
                 </div>
                 <div className="rounded-lg bg-card/90 border border-border/60 px-2.5 py-1.5 min-w-0">
-                  <p className="text-[10px] text-muted-foreground truncate">Savings</p>
-                  <p className="font-mono text-xs font-semibold tabular-nums text-foreground truncate">
+                  <p className="text-xs text-muted-foreground truncate">Savings</p>
+                  <p className="font-mono text-xs font-semibold tabular-nums text-foreground">
                     $6,100.00
                   </p>
                 </div>

@@ -12,6 +12,7 @@ export type Totals = {
 
 export type MemberBalance = {
   user_id: string
+  full_name?: string | null
   email?: string | null
   role?: string | null
   is_active?: boolean
@@ -38,6 +39,7 @@ type MemberRow = {
   user_id: string
   role: string | null
   is_active: boolean | null
+  profiles?: { full_name?: string | null } | Array<{ full_name?: string | null }> | null
 }
 
 type ReimbursementRow = {
@@ -62,7 +64,7 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
       .limit(10000),
     admin
       .from('organization_members')
-      .select('user_id, role, is_active')
+      .select('user_id, role, is_active, profiles(full_name)')
       .eq('organization_id', organizationId),
     admin
       .from('reimbursement_requests')
@@ -200,9 +202,11 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
   const memberBalances = members.map((member) => {
     const contributedPersonal = contributionsByUser[member.user_id] ?? 0
     const reimbursementsPaid = reimbByUser[member.user_id] ?? 0
+    const profileEntry = Array.isArray(member.profiles) ? member.profiles[0] : member.profiles
 
     return {
       user_id: member.user_id,
+      full_name: profileEntry?.full_name ?? null,
       email: emailByUserId[member.user_id] ?? null,
       role: member.role ?? null,
       is_active: member.is_active ?? true,
