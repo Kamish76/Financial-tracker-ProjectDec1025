@@ -32,6 +32,8 @@ type EditAccountSheetProps = {
   linkableOrgs?: LinkableOrganization[]
   currency?: string
   onSuccess?: () => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 export function EditAccountSheet({
@@ -39,9 +41,20 @@ export function EditAccountSheet({
   linkableOrgs = [],
   currency,
   onSuccess,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
 }: EditAccountSheetProps) {
   const router = useRouter()
-  const [open, setOpen] = useState(false)
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+  const isControlled = controlledOpen !== undefined
+  const open = isControlled ? controlledOpen : uncontrolledOpen
+  const setOpen = (next: boolean) => {
+    if (isControlled) {
+      controlledOnOpenChange?.(next)
+    } else {
+      setUncontrolledOpen(next)
+    }
+  }
   const [name, setName] = useState(account.name)
   const [startingValue, setStartingValue] = useState(String(account.starting_value))
   const [linkedOrgId, setLinkedOrgId] = useState<string>(account.linked_org_id || 'none')
@@ -111,11 +124,13 @@ export function EditAccountSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Edit account">
-          <Pencil className="h-4 w-4" />
-        </Button>
-      </SheetTrigger>
+      {!isControlled && (
+        <SheetTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="Edit account">
+            <Pencil className="h-4 w-4" />
+          </Button>
+        </SheetTrigger>
+      )}
       <SheetContent className="sm:max-w-md">
         <form onSubmit={handleSubmit} className="flex h-full flex-col justify-between">
           <div className="space-y-6">

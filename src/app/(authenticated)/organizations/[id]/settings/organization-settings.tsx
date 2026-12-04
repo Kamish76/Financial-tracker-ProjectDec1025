@@ -1,12 +1,14 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
 	Building2,
 	Calendar,
 	Users,
 	Shield,
+	AlertCircle,
 	AlertTriangle,
 	Trash2,
 	UserCog,
@@ -134,6 +136,7 @@ export function OrganizationSettings({
 	const [deleteInitialDialogOpen, setDeleteInitialDialogOpen] = useState(false)
 	const [selectedInitialTx, setSelectedInitialTx] = useState<string | null>(null)
 	const [isDeletingInitial, startDeletingInitial] = useTransition()
+	const [actionError, setActionError] = useState<string | null>(null)
 
 	const formatDate = (dateString: string) => {
 		return new Date(dateString).toLocaleDateString('en-US', {
@@ -163,6 +166,7 @@ export function OrganizationSettings({
 	const handleDeleteInitialTransaction = async () => {
 		if (!selectedInitialTx) return
 
+		setActionError(null)
 		startDeletingInitial(async () => {
 			const result = await deleteInitialTransaction({
 				organizationId: organization.id,
@@ -170,7 +174,7 @@ export function OrganizationSettings({
 			})
 
 			if (result && 'error' in result) {
-				alert(result.error)
+				setActionError(result.error || 'Failed to delete initial transaction')
 			} else {
 				setDeleteInitialDialogOpen(false)
 				setSelectedInitialTx(null)
@@ -192,17 +196,18 @@ export function OrganizationSettings({
 		.filter((m) => Boolean(m.user_id))
 
 	const expectedDeletePhrase = isWallet
-		? 'i confirm in deleting the wallet'
-		: 'i confirm in deleting the organization'
+		? 'delete this wallet'
+		: 'delete this organization'
 
 	const handleDeleteOrganization = async () => {
 		if (
 			deleteConfirmName !== organization.name ||
-			deleteConfirmPhrase.toLowerCase() !== expectedDeletePhrase
+			deleteConfirmPhrase.trim().toLowerCase() !== expectedDeletePhrase
 		) {
 			return
 		}
 
+		setActionError(null)
 		setIsDeleting(true)
 		try {
 			const response = await fetch(`/api/organization/${organization.id}`, {
@@ -214,21 +219,22 @@ export function OrganizationSettings({
 				router.refresh()
 			} else {
 				const data = await response.json()
-				alert(data.error || 'Failed to delete organization')
+				setActionError(data.error || 'Failed to delete organization')
 			}
 		} catch (error) {
 			console.error('Error deleting organization:', error)
-			alert('An error occurred while deleting the organization')
+			setActionError('An error occurred while deleting the organization')
 		} finally {
 			setIsDeleting(false)
 		}
 	}
 
 	const handleLeaveOrganization = () => {
+		setActionError(null)
 		startLeaving(async () => {
 			const result = await leaveOrganization(organization.id)
 			if (result && 'error' in result) {
-				alert(result.error)
+				setActionError(result.error || 'Failed to leave organization')
 			} else {
 				setLeaveDialogOpen(false)
 				router.push('/organizations')
@@ -240,6 +246,7 @@ export function OrganizationSettings({
 	const handleTransferOwnership = async () => {
 		if (!selectedNewOwner || transferConfirmation !== organization.name) return
 
+		setActionError(null)
 		setIsTransferring(true)
 		try {
 			const response = await fetch(`/api/organization/${organization.id}/transfer-ownership`, {
@@ -253,11 +260,11 @@ export function OrganizationSettings({
 				router.refresh()
 			} else {
 				const data = await response.json()
-				alert(data.error || 'Failed to transfer ownership')
+				setActionError(data.error || 'Failed to transfer ownership')
 			}
 		} catch (error) {
 			console.error('Error transferring ownership:', error)
-			alert('An error occurred while transferring ownership')
+			setActionError('An error occurred while transferring ownership')
 		} finally {
 			setIsTransferring(false)
 		}
@@ -265,22 +272,38 @@ export function OrganizationSettings({
 
 	const selectedMember = transferableMembers.find((m) => m.user_id === selectedNewOwner)
 
-	const deleteButtonDisabled =
-		deleteConfirmName !== organization.name ||
-		deleteConfirmPhrase.toLowerCase() !== expectedDeletePhrase ||
-		isDeleting
+	const nameMatches = deleteConfirmName === organization.name
+	const phraseMatches = deleteConfirmPhrase.trim().toLowerCase() === expectedDeletePhrase
+	const deleteButtonDisabled = !nameMatches || !phraseMatches || isDeleting
 
 	return (
 		<div className="container mx-auto py-6 px-4 max-w-4xl">
 			{/* Back Button */}
-			<Button
-				variant="ghost"
-				onClick={() => router.push(`/organizations/${organization.id}`)}
-				className="mb-6"
-			>
-				<ArrowLeft className="h-4 w-4 mr-2" />
-				Back to Dashboard
+			<Button asChild variant="ghost" className="mb-6">
+				<Link href={`/organizations/${organization.id}`}>
+					<ArrowLeft className="h-4 w-4 mr-2" />
+					Back to Dashboard
+				</Link>
 			</Button>
+
+			{actionError && (
+				<div
+					role="alert"
+					className="mb-6 flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+				>
+					<div className="flex items-center gap-2">
+						<AlertCircle className="h-4 w-4 shrink-0" />
+						<span>{actionError}</span>
+					</div>
+					<button
+						type="button"
+						onClick={() => setActionError(null)}
+						className="text-xs font-semibold hover:underline shrink-0"
+					>
+						Dismiss
+					</button>
+				</div>
+			)}
 
 			{/* Page Header */}
 			<div className="mb-8">
@@ -421,8 +444,10 @@ export function OrganizationSettings({
 										</CardDescription>
 									</div>
 								</div>
-								<Button onClick={() => router.push(`/organizations/${organization.id}/accounts`)}>
-									Manage Accounts
+								<Button asChild>
+									<Link href={`/organizations/${organization.id}/accounts`}>
+										Manage Accounts
+									</Link>
 								</Button>
 							</div>
 						</CardHeader>
@@ -532,11 +557,11 @@ export function OrganizationSettings({
 										</CardDescription>
 									</div>
 								</div>
-								<Button
-									onClick={() => router.push(`/organizations/${organization.id}/members`)}
-								>
-									<UserCog className="h-4 w-4 mr-2" />
-									Manage Members
+								<Button asChild>
+									<Link href={`/organizations/${organization.id}/members`}>
+										<UserCog className="h-4 w-4 mr-2" />
+										Manage Members
+									</Link>
 								</Button>
 							</div>
 						</CardHeader>
@@ -570,10 +595,10 @@ export function OrganizationSettings({
 										</CardDescription>
 									</div>
 								</div>
-								<Button
-									onClick={() => router.push(`/organizations/${organization.id}/settings/holdings`)}
-								>
-									Manage Allocations
+								<Button asChild>
+									<Link href={`/organizations/${organization.id}/settings/holdings`}>
+										Manage Allocations
+									</Link>
 								</Button>
 							</div>
 						</CardHeader>
@@ -825,37 +850,60 @@ export function OrganizationSettings({
 												</DialogDescription>
 											</DialogHeader>
 											<div className="space-y-4 py-4">
-												<div className="space-y-2">
-													<Label>Select New Owner</Label>
-													<Select value={selectedNewOwner} onValueChange={setSelectedNewOwner}>
-														<SelectTrigger className="w-full">
-															<SelectValue placeholder="Choose a member..." />
-														</SelectTrigger>
-														<SelectContent>
-															{transferableMembers.map((member) => (
-																<SelectItem key={member.user_id} value={member.user_id}>
-																	{member.user.name} ({member.user.email}) - {member.role}
-																</SelectItem>
-															))}
-														</SelectContent>
-													</Select>
-													{selectedMember && (
-														<p className="text-sm text-muted-foreground">
-															<strong>{selectedMember.user.name}</strong> will become the new owner.
-														</p>
-													)}
-												</div>
-												<div className="space-y-2">
-													<Label>
-														Type <strong className="text-foreground">{organization.name}</strong> to
-														confirm
-													</Label>
-													<Input
-														value={transferConfirmation}
-														onChange={(e) => setTransferConfirmation(e.target.value)}
-														placeholder="Enter organization name"
-													/>
-												</div>
+												{actionError && (
+													<div
+														role="alert"
+														className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+													>
+														<AlertCircle className="h-4 w-4 shrink-0" />
+														<span>{actionError}</span>
+													</div>
+												)}
+												{transferableMembers.length === 0 ? (
+													<div className="rounded-lg border border-border/70 bg-muted/40 p-4 text-sm text-muted-foreground">
+														No other active members are available. Invite a member first to transfer ownership.
+													</div>
+												) : (
+													<>
+														<div className="space-y-2">
+															<Label>Select New Owner</Label>
+															<Select value={selectedNewOwner} onValueChange={setSelectedNewOwner}>
+																<SelectTrigger className="w-full">
+																	<SelectValue placeholder="Choose a member..." />
+																</SelectTrigger>
+																<SelectContent>
+																	{transferableMembers.map((member) => (
+																		<SelectItem key={member.user_id} value={member.user_id}>
+																			{member.user.name} ({member.user.email}) - {member.role}
+																		</SelectItem>
+																	))}
+																</SelectContent>
+															</Select>
+															{selectedMember && (
+																<p className="text-sm text-muted-foreground">
+																	<strong>{selectedMember.user.name}</strong> will become the new owner.
+																</p>
+															)}
+														</div>
+														<div className="space-y-2">
+															<Label>
+																Type <strong className="text-foreground">{organization.name}</strong> to
+																confirm
+															</Label>
+															<Input
+																value={transferConfirmation}
+																onChange={(e) => setTransferConfirmation(e.target.value)}
+																placeholder="Enter organization name"
+															/>
+															{transferConfirmation.length > 0 &&
+																transferConfirmation !== organization.name && (
+																	<p className="text-xs text-destructive">
+																		Must match &ldquo;{organization.name}&rdquo; exactly.
+																	</p>
+																)}
+														</div>
+													</>
+												)}
 											</div>
 											<DialogFooter>
 												<Button
@@ -932,6 +980,15 @@ export function OrganizationSettings({
 												</ul>
 											)}
 											<div className="mt-4 space-y-4">
+												{actionError && (
+													<div
+														role="alert"
+														className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+													>
+														<AlertCircle className="h-4 w-4 shrink-0" />
+														<span>{actionError}</span>
+													</div>
+												)}
 												<div className="space-y-2">
 													<Label>
 														Type <strong className="text-foreground">{organization.name}</strong> to
@@ -943,6 +1000,11 @@ export function OrganizationSettings({
 														placeholder={isWallet ? 'Enter wallet name' : 'Enter organization name'}
 														className="border-destructive/50 focus-visible:ring-destructive/50"
 													/>
+													{deleteConfirmName.length > 0 && !nameMatches && (
+														<p className="text-xs text-destructive">
+															Does not match &ldquo;{organization.name}&rdquo; yet.
+														</p>
+													)}
 												</div>
 												<div className="space-y-2">
 													<Label>
@@ -958,6 +1020,11 @@ export function OrganizationSettings({
 														placeholder={expectedDeletePhrase}
 														className="border-destructive/50 focus-visible:ring-destructive/50"
 													/>
+													{deleteConfirmPhrase.length > 0 && !phraseMatches && (
+														<p className="text-xs text-destructive">
+															Must match &ldquo;{expectedDeletePhrase}&rdquo;.
+														</p>
+													)}
 												</div>
 											</div>
 										</div>

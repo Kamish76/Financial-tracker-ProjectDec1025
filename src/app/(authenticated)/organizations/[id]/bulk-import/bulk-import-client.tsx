@@ -652,7 +652,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
   }
 
   return (
-    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6 pb-28">
+    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6 pb-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -1035,7 +1035,7 @@ export function BulkImportClient({ initialContext }: { initialContext: BulkImpor
       />
 
       {/* Sticky Confirm Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 px-4 py-3">
+      <div className="sticky bottom-0 z-30 -mx-4 sm:-mx-6 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 px-4 sm:px-6 py-3">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span>

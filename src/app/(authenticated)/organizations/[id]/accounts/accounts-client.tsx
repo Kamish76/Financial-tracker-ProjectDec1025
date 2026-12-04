@@ -10,6 +10,8 @@ import {
   ArrowLeft,
   Link2,
   Unlink,
+  MoreVertical,
+  Pencil,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
@@ -29,6 +31,21 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { CreateAccountSheet } from './create-account-sheet'
 import { EditAccountSheet } from './edit-account-sheet'
 
@@ -49,6 +66,12 @@ export function AccountsClient({
   const [showArchived, setShowArchived] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
+  const [editingAccount, setEditingAccount] = useState<AccountWithBalance | null>(null)
+  const [confirmAction, setConfirmAction] = useState<
+    | { type: 'delete'; account: AccountWithBalance }
+    | { type: 'unlink'; account: AccountWithBalance }
+    | null
+  >(null)
 
   useEffect(() => {
     if (!errorMsg) return
@@ -77,28 +100,19 @@ export function AccountsClient({
     })
   }
 
-  const handleUnlink = (acc: AccountWithBalance) => {
+  const executeConfirmedAction = () => {
+    if (!confirmAction) return
+    const { type, account } = confirmAction
     setErrorMsg(null)
     startTransition(async () => {
-      const res = await updateWalletAccount(acc.id, acc.name, acc.starting_value, null)
+      const res =
+        type === 'unlink'
+          ? await updateWalletAccount(account.id, account.name, account.starting_value, null)
+          : await deleteWalletAccount(account.id)
       if (res.error) {
         setErrorMsg(res.error)
       } else {
-        router.refresh()
-      }
-    })
-  }
-
-  const handleDelete = (accountId: string, name: string) => {
-    if (!window.confirm(`Are you sure you want to delete the "${name}" account?`)) {
-      return
-    }
-    setErrorMsg(null)
-    startTransition(async () => {
-      const res = await deleteWalletAccount(accountId)
-      if (res.error) {
-        setErrorMsg(res.error)
-      } else {
+        setConfirmAction(null)
         router.refresh()
       }
     })
@@ -145,7 +159,10 @@ export function AccountsClient({
       </div>
 
       {errorMsg && (
-        <div className="flex items-center gap-2 rounded-md bg-destructive/15 p-4 text-sm text-destructive">
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-md bg-destructive/15 p-4 text-sm text-destructive"
+        >
           <AlertCircle className="h-4 w-4 flex-shrink-0" />
           <span>{errorMsg}</span>
         </div>
@@ -156,11 +173,11 @@ export function AccountsClient({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Total Active Accounts</CardDescription>
-            <CardTitle className="text-3xl">{activeAccounts.length}</CardTitle>
+            <CardTitle className="text-3xl tabular-nums">{activeAccounts.length}</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-xs text-muted-foreground">
-              {archivedAccounts.length} archived account(s)
+              {archivedAccounts.length} archived {archivedAccounts.length === 1 ? 'account' : 'accounts'}
             </p>
           </CardContent>
         </Card>
@@ -168,7 +185,7 @@ export function AccountsClient({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Combined Total Balance</CardDescription>
-            <CardTitle className="text-3xl">
+            <CardTitle className="text-3xl tabular-nums">
               {formatCurrency(totalBalance, currency)}
             </CardTitle>
           </CardHeader>
@@ -230,48 +247,68 @@ export function AccountsClient({
                     </CardDescription>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    {acc.linked_org_id && (
+                    {acc.linked_org_id ? (
                       <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleUnlink(acc)}
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5 text-xs"
+                        onClick={() => setConfirmAction({ type: 'unlink', account: acc })}
                         disabled={isPending}
-                        title="Unlink organization balance"
-                        aria-label="Unlink organization balance"
                       >
-                        <Unlink className="h-4 w-4" />
+                        <Unlink className="h-3.5 w-3.5" />
+                        Unlink
                       </Button>
+                    ) : (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            disabled={isPending}
+                            aria-label={`Actions for ${acc.name}`}
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                          <DropdownMenuItem onSelect={() => setEditingAccount(acc)}>
+                            <Pencil className="mr-2 h-4 w-4" />
+                            Edit account
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => handleToggleArchive(acc.id, acc.is_active)}
+                          >
+                            {acc.is_active ? (
+                              <>
+                                <Archive className="mr-2 h-4 w-4" />
+                                Archive account
+                              </>
+                            ) : (
+                              <>
+                                <ArchiveRestore className="mr-2 h-4 w-4" />
+                                Restore account
+                              </>
+                            )}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            disabled={acc.transaction_count > 0}
+                            onSelect={() => setConfirmAction({ type: 'delete', account: acc })}
+                            className="text-destructive focus:text-destructive"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4 shrink-0" />
+                            <div className="flex flex-col">
+                              <span>Delete account</span>
+                              {acc.transaction_count > 0 && (
+                                <span className="text-[11px] text-muted-foreground font-normal">
+                                  Archive instead (has transactions)
+                                </span>
+                              )}
+                            </div>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     )}
-                    <EditAccountSheet
-                      account={acc}
-                      linkableOrgs={linkableOrgs}
-                      currency={currency}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleToggleArchive(acc.id, acc.is_active)}
-                      disabled={isPending}
-                      title={acc.is_active ? 'Hide balance (Archive account)' : 'Show balance (Restore account)'}
-                      aria-label={acc.is_active ? 'Hide balance (Archive account)' : 'Show balance (Restore account)'}
-                    >
-                      {acc.is_active ? (
-                        <Archive className="h-4 w-4" />
-                      ) : (
-                        <ArchiveRestore className="h-4 w-4" />
-                      )}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="text-destructive hover:text-destructive"
-                      onClick={() => handleDelete(acc.id, acc.name)}
-                      disabled={isPending}
-                      title="Delete account"
-                      aria-label="Delete account"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
                   </div>
                 </div>
               </CardHeader>
@@ -308,6 +345,63 @@ export function AccountsClient({
           ))}
         </div>
       )}
+      {editingAccount && (
+        <EditAccountSheet
+          key={editingAccount.id}
+          account={editingAccount}
+          linkableOrgs={linkableOrgs}
+          currency={currency}
+          open={Boolean(editingAccount)}
+          onOpenChange={(open) => {
+            if (!open) setEditingAccount(null)
+          }}
+          onSuccess={() => setEditingAccount(null)}
+        />
+      )}
+
+      <Dialog
+        open={Boolean(confirmAction)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmAction(null)
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {confirmAction?.type === 'unlink'
+                ? `Unlink "${confirmAction.account.name}"?`
+                : `Delete "${confirmAction?.account.name}"?`}
+            </DialogTitle>
+            <DialogDescription>
+              {confirmAction?.type === 'unlink'
+                ? 'This stops syncing the balance from the linked organization and converts it back to a manual sub-account. Historical transactions remain intact.'
+                : 'This permanently deletes the sub-account. This action cannot be undone.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => setConfirmAction(null)}
+              disabled={isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant={confirmAction?.type === 'delete' ? 'destructive' : 'default'}
+              onClick={executeConfirmedAction}
+              disabled={isPending}
+            >
+              {isPending
+                ? confirmAction?.type === 'unlink'
+                  ? 'Unlinking...'
+                  : 'Deleting...'
+                : confirmAction?.type === 'unlink'
+                ? 'Unlink Account'
+                : 'Delete Account'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
