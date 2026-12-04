@@ -254,7 +254,7 @@ export function PrivacyPolicyContent() {
               </p>
               <a
                 href="mailto:hello@orgfinance.com?subject=Privacy%20Policy%20Inquiry"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-accent-strong hover:underline"
               >
                 Contact Data Protection Officer
                 <ArrowRight className="h-3 w-3" />
@@ -704,7 +704,7 @@ export function PrivacyPolicyContent() {
                   <div className="space-y-1">
                     <div className="font-semibold text-foreground">OrgFinance Compliance Team</div>
                     <div className="text-xs text-muted-foreground">
-                      Email: <a href="mailto:hello@orgfinance.com" className="text-accent hover:underline">hello@orgfinance.com</a>
+                      Email: <a href="mailto:hello@orgfinance.com" className="text-accent-strong hover:underline">hello@orgfinance.com</a>
                     </div>
                   </div>
                   <Button size="sm" asChild className="gap-2">

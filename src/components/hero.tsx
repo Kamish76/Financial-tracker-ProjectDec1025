@@ -47,7 +47,7 @@ const previewTransactions = [
     badge: "Org Revenue",
     badgeTone: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
     amount: "+$3,200.00",
-    amountTone: "text-emerald-600 dark:text-emerald-400",
+    amountTone: "text-emerald-700 dark:text-emerald-400",
     icon: ArrowDownLeft,
   },
   {
