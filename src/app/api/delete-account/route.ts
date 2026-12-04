@@ -185,9 +185,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           found: false,
+          request: null,
           message: 'No active account deletion request found.',
         },
-        { status: 404 }
+        { status: 200 }
       )
     }
 

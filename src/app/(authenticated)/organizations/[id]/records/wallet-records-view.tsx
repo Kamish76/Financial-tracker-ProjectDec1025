@@ -58,6 +58,7 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
 
   // Filter states
   const [searchText, setSearchText] = useState("")
+  const [debouncedSearchText, setDebouncedSearchText] = useState("")
   const [selectedCategory, setSelectedCategory] = useState("all")
   const [selectedType, setSelectedType] = useState("all")
   const [selectedAccount, setSelectedAccount] = useState("all")
@@ -95,14 +96,22 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
     loadInitialData()
   }, [organizationId])
 
+  // Debounce searchText so typing doesn't fire server actions per keystroke
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchText(searchText)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [searchText])
+
   const getFilterParams = useCallback(() => ({
-    searchText,
+    searchText: debouncedSearchText,
     category: selectedCategory === "all" ? undefined : selectedCategory,
     type: selectedType === "all" ? undefined : selectedType,
     accountId: selectedAccount === "all" ? undefined : selectedAccount,
     startDate,
     endDate,
-  }), [searchText, selectedCategory, selectedType, selectedAccount, startDate, endDate])
+  }), [debouncedSearchText, selectedCategory, selectedType, selectedAccount, startDate, endDate])
 
   // Load transactions (cursor-based lazy loading)
   const loadTransactions = useCallback(
@@ -268,7 +277,7 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-24 sm:pb-6">
       {/* Back Button */}
       <div className="-mt-2">
         <Button
@@ -291,7 +300,7 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
         {walletSummary?.accounts && walletSummary.accounts.length > 0 && (
           <Button
             onClick={() => setIsAddModalOpen(true)}
-            className="gap-2 shrink-0 self-start sm:self-auto"
+            className="hidden sm:inline-flex gap-2 shrink-0"
           >
             <Plus className="h-4 w-4" />
             Add Transaction
@@ -333,12 +342,17 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
           <span className="text-sm font-medium text-foreground">Filters</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {/* Category Filter */}
           <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-2">Category</label>
+            <label
+              htmlFor="wallet-filter-category"
+              className="text-xs font-semibold text-muted-foreground block mb-2"
+            >
+              Category
+            </label>
             <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-              <SelectTrigger>
+              <SelectTrigger id="wallet-filter-category">
                 <SelectValue placeholder="All categories" />
               </SelectTrigger>
               <SelectContent>
@@ -354,9 +368,14 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
 
           {/* Type Filter */}
           <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-2">Type</label>
+            <label
+              htmlFor="wallet-filter-type"
+              className="text-xs font-semibold text-muted-foreground block mb-2"
+            >
+              Type
+            </label>
             <Select value={selectedType} onValueChange={setSelectedType}>
-              <SelectTrigger>
+              <SelectTrigger id="wallet-filter-type">
                 <SelectValue placeholder="All types" />
               </SelectTrigger>
               <SelectContent>
@@ -372,9 +391,14 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
 
           {/* Account Filter */}
           <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-2">Account</label>
+            <label
+              htmlFor="wallet-filter-account"
+              className="text-xs font-semibold text-muted-foreground block mb-2"
+            >
+              Account
+            </label>
             <Select value={selectedAccount} onValueChange={setSelectedAccount}>
-              <SelectTrigger>
+              <SelectTrigger id="wallet-filter-account">
                 <SelectValue placeholder="All accounts" />
               </SelectTrigger>
               <SelectContent>
@@ -390,8 +414,14 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
 
           {/* Start Date */}
           <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-2">From</label>
+            <label
+              htmlFor="wallet-filter-start-date"
+              className="text-xs font-semibold text-muted-foreground block mb-2"
+            >
+              From
+            </label>
             <Input
+              id="wallet-filter-start-date"
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
@@ -400,8 +430,14 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
 
           {/* End Date */}
           <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-2">To</label>
+            <label
+              htmlFor="wallet-filter-end-date"
+              className="text-xs font-semibold text-muted-foreground block mb-2"
+            >
+              To
+            </label>
             <Input
+              id="wallet-filter-end-date"
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
@@ -474,6 +510,7 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
             organizationId={organizationId}
             accounts={walletSummary.accounts}
             currency={currency}
+            className="sm:hidden"
           />
           <AddTransactionModal
             isOpen={isAddModalOpen}
