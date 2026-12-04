@@ -25,10 +25,10 @@ describe("SEO metadata & routes", () => {
     });
 
     expect(meta.title).toBe("Privacy Policy");
-    expect(meta.alternates?.canonical).toBe("/privacy");
+    expect(meta.alternates?.canonical).toBe(`${SITE_URL}/privacy`);
     expect(meta.robots).toBeUndefined();
     expect(meta.openGraph?.siteName).toBe(SITE_NAME);
-    expect(meta.openGraph?.url).toBe("/privacy");
+    expect(meta.openGraph?.url).toBe(`${SITE_URL}/privacy`);
     expect(meta.openGraph?.images).toEqual([
       {
         url: OG_IMAGE_PATH,
@@ -51,7 +51,7 @@ describe("SEO metadata & routes", () => {
 
   it("exposes public routes in sitemap and blocks private routes in robots", () => {
     const entries = sitemap().map((e) => e.url);
-    expect(entries).toEqual([SITE_URL, `${SITE_URL}/privacy`, `${SITE_URL}/terms`]);
+    expect(entries).toEqual([`${SITE_URL}/`, `${SITE_URL}/privacy`, `${SITE_URL}/terms`]);
 
     const robotsConfig = robots();
     expect(robotsConfig.sitemap).toBe(`${SITE_URL}/sitemap.xml`);
@@ -71,6 +71,9 @@ describe("updateSession SEO & verification bypass", () => {
   });
 
   it.each([
+    "/",
+    "/privacy",
+    "/terms",
     "/google6ea4dd9211964129.html",
     "/robots.txt",
     "/sitemap.xml",

@@ -339,7 +339,7 @@ function AuthForm() {
                 <div
                   role="alert"
                   aria-live="assertive"
-                  className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+                  className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600 dark:border-red-800 dark:bg-red-950/40 dark:text-red-400"
                 >
                   {error}
                 </div>
@@ -349,7 +349,7 @@ function AuthForm() {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-600 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400"
                 >
                   {successMessage}
                 </div>

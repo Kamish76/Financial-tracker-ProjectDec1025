@@ -1,32 +1,28 @@
 'use client'
 
 import Link from 'next/link'
-import { Github, Linkedin, Mail } from 'lucide-react'
+import { Globe, Mail } from 'lucide-react'
 import { BrandLogo } from '@/components/brand-logo'
 
 const footerLinks = {
   Product: [
-    { label: 'Workspace Modes', href: '#modes' },
-    { label: 'Features', href: '#features' },
-    { label: 'Sign In / Register', href: '/auth' },
+    { label: 'Workspace Modes', href: '/#modes', nofollow: false },
+    { label: 'Features', href: '/#features', nofollow: false },
+    { label: 'FAQ', href: '/#faq', nofollow: false },
+    { label: 'Sign In / Register', href: '/auth', nofollow: true },
   ],
   Legal: [
-    { label: 'Privacy Policy', href: '/privacy' },
-    { label: 'Terms of Service', href: '/terms' },
-    { label: 'Delete Account', href: '/delete-account' },
+    { label: 'Privacy Policy', href: '/privacy', nofollow: false },
+    { label: 'Terms of Service', href: '/terms', nofollow: false },
+    { label: 'Delete Account', href: '/delete-account', nofollow: true },
   ],
 }
 
 const socialLinks = [
   {
-    icon: Github,
-    href: 'https://github.com',
-    label: 'GitHub',
-  },
-  {
-    icon: Linkedin,
-    href: 'https://linkedin.com',
-    label: 'LinkedIn',
+    icon: Globe,
+    href: 'https://studio402.de',
+    label: 'Studio 402',
   },
   {
     icon: Mail,
@@ -49,7 +45,7 @@ export function Footer() {
               <BrandLogo markClassName="h-5 w-5" textClassName="text-sm" />
             </Link>
             <p className="text-sm text-muted-foreground max-w-xs leading-relaxed">
-              Multi-tenant organization treasuries and personal wallet tracking built for clarity and accountability.
+              Shared organization treasuries and personal wallet tracking built for clarity and accountability.
             </p>
           </div>
 
@@ -64,6 +60,7 @@ export function Footer() {
                   <li key={link.label}>
                     <Link
                       href={link.href}
+                      rel={link.nofollow ? 'nofollow' : undefined}
                       className="text-sm text-muted-foreground hover:text-foreground transition-colors"
                     >
                       {link.label}

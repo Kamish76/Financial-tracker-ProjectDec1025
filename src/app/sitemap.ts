@@ -1,12 +1,12 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/seo";
 
-const LAST_MODIFIED = new Date("2026-12-01");
+const LAST_MODIFIED = new Date("2026-12-04");
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     {
-      url: SITE_URL,
+      url: `${SITE_URL}/`,
       lastModified: LAST_MODIFIED,
       changeFrequency: "weekly",
       priority: 1,

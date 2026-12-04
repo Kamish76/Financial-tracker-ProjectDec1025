@@ -57,6 +57,16 @@ export async function updateSession(request: NextRequest) {
   const isAuthRoute = authRoutes.some((route) => pathname === route)
   const destination = pathname + (request.nextUrl.search || '')
 
+  // Fast-path unauthenticated crawlers & anonymous visitors on public routes:
+  // skip the Supabase auth network round-trip when no Supabase auth cookie is present.
+  const hasSupabaseAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith('sb-') && cookie.name.includes('-auth-token'))
+
+  if (isPublicRoute && !hasSupabaseAuthCookie) {
+    return supabaseResponse
+  }
+
   try {
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
