@@ -41,6 +41,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
 export type OrgTransactionTab = 'income' | 'expense' | 'refund'
 
@@ -85,9 +99,7 @@ export function OrgTransactionModal({
     expense: DEFAULT_EXPENSE_CATEGORIES,
   })
 
-  const [showTypeDropdown, setShowTypeDropdown] = useState<boolean>(false)
-  const [showCategoryDropdown, setShowCategoryDropdown] = useState<boolean>(false)
-  const [showMirrorDropdown, setShowMirrorDropdown] = useState<boolean>(false)
+  const [categoryMenuOpen, setCategoryMenuOpen] = useState<boolean>(false)
   const [mirrorContext, setMirrorContext] = useState<MirrorWalletContext | null>(null)
   const [mirrorWalletAccountId, setMirrorWalletAccountId] = useState<string>('')
   const [manageCategoriesOpen, setManageCategoriesOpen] = useState<boolean>(false)
@@ -216,9 +228,7 @@ export function OrgTransactionModal({
     setDisplayExpr('0')
     setNotes('')
     setError(null)
-    setShowTypeDropdown(false)
-    setShowCategoryDropdown(false)
-    setShowMirrorDropdown(false)
+    setCategoryMenuOpen(false)
     setShowRefundConfirm(false)
     setCustomCategoryInput('')
     setFundedByType('business')
@@ -254,7 +264,6 @@ export function OrgTransactionModal({
 
   const selectMirrorAccount = (nextAccountId: string) => {
     setMirrorWalletAccountId(nextAccountId)
-    setShowMirrorDropdown(false)
     try {
       if (nextAccountId) {
         localStorage.setItem(`org_mirror_wallet_${organizationId}`, nextAccountId)
@@ -269,9 +278,7 @@ export function OrgTransactionModal({
   const switchTab = (nextTab: OrgTransactionTab) => {
     setActiveTab(nextTab)
     setError(null)
-    setShowTypeDropdown(false)
-    setShowCategoryDropdown(false)
-    setShowMirrorDropdown(false)
+    setCategoryMenuOpen(false)
     if (nextTab === 'income' && !orgCategories.income.includes(category)) {
       setCategory(orgCategories.income[0] || 'Salary')
     } else if (nextTab === 'expense' && !orgCategories.expense.includes(category)) {
@@ -434,6 +441,11 @@ export function OrgTransactionModal({
     if (!isOpen || showRefundConfirm || manageCategoriesOpen) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Let open Radix Select/DropdownMenu poppers handle Escape and keyboard nav first
+      if (document.querySelector('[data-radix-popper-content-wrapper]')) {
+        return
+      }
+
       if (e.key === 'Escape') {
         e.preventDefault()
         onClose()
@@ -535,55 +547,38 @@ export function OrgTransactionModal({
 
   const accentText =
     activeTab === 'income'
-      ? 'text-emerald-500'
+      ? 'text-emerald-700 dark:text-emerald-400'
       : activeTab === 'expense'
-      ? 'text-rose-500'
-      : 'text-amber-500'
+      ? 'text-rose-600 dark:text-rose-400'
+      : 'text-amber-700 dark:text-amber-400'
 
   const accentBadgeBg =
     activeTab === 'income'
-      ? 'bg-emerald-500 text-emerald-950'
+      ? 'bg-emerald-600 text-white'
       : activeTab === 'expense'
-      ? 'bg-rose-500 text-rose-950'
-      : 'bg-amber-500 text-amber-950'
+      ? 'bg-rose-600 text-white'
+      : 'bg-amber-600 text-white'
 
   const accentButtonBg =
     activeTab === 'income'
-      ? 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400'
+      ? 'bg-emerald-600 text-white hover:bg-emerald-500'
       : activeTab === 'expense'
-      ? 'bg-rose-500 text-rose-950 hover:bg-rose-400'
-      : 'bg-amber-500 text-amber-950 hover:bg-amber-400'
+      ? 'bg-rose-600 text-white hover:bg-rose-500'
+      : 'bg-amber-600 text-white hover:bg-amber-500'
 
   const accentDropdownActive =
     activeTab === 'income'
-      ? 'bg-emerald-500/15 text-emerald-500'
+      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
       : activeTab === 'expense'
-      ? 'bg-rose-500/15 text-rose-500'
-      : 'bg-amber-500/15 text-amber-500'
+      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+      : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
 
-  const formatDisplayDate = (dStr: string) => {
-    try {
-      const d = new Date(`${dStr}T00:00:00`)
-      return d.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    } catch {
-      return dStr
-    }
-  }
-
-  const formatDisplayTime = (tStr: string) => {
-    try {
-      const [h, m] = tStr.split(':')
-      let hours = parseInt(h, 10)
-      const ampm = hours >= 12 ? 'PM' : 'AM'
-      hours = hours % 12 || 12
-      return `${hours}:${m} ${ampm}`
-    } catch {
-      return tStr
-    }
+  const addCustomCategory = () => {
+    const trimmed = customCategoryInput.trim()
+    if (!trimmed) return
+    setCategory(trimmed)
+    setCustomCategoryInput('')
+    setCategoryMenuOpen(false)
   }
 
   return (
@@ -594,34 +589,37 @@ export function OrgTransactionModal({
         aria-modal="true"
         aria-label="Add Organization Transaction"
         tabIndex={-1}
-        className="fixed inset-0 z-50 flex flex-col bg-background/80 backdrop-blur-md text-foreground animate-in fade-in-0 duration-200 overflow-y-auto outline-none"
+        className="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-md text-foreground animate-in fade-in-0 duration-200 overflow-y-auto outline-none"
       >
         {/* Top Header Bar */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card/50 backdrop-blur-sm">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <X className="h-4 w-4" />
-            <span>CANCEL</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!isAmountValid || isSubmitting}
-            className={`flex items-center gap-1.5 text-xs font-semibold tracking-wider transition-colors ${accentText} hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed`}
-          >
-            <Check className="h-4 w-4" />
-            <span>{isSubmitting ? 'SAVING...' : 'SAVE'}</span>
-          </button>
+        <div className="border-b border-border bg-card/90 backdrop-blur-sm">
+          <div className="max-w-lg w-full mx-auto flex items-center justify-between px-6 py-4">
+            <h2 className="text-sm font-semibold text-foreground">
+              {activeTab === 'income'
+                ? 'Record Income'
+                : activeTab === 'expense'
+                ? 'Record Expense'
+                : 'Record Refund'}
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close transaction modal"
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            >
+              <X className="h-4 w-4" />
+              <span>Close</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex-1 max-w-lg w-full mx-auto flex flex-col justify-between p-6 space-y-6">
+        <div className="flex-1 max-w-lg w-full mx-auto flex flex-col justify-between p-6 space-y-5">
           {/* Error Banner */}
           {error && (
-            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs font-semibold text-destructive flex items-center justify-between">
+            <div
+              role="alert"
+              className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs font-semibold text-destructive flex items-center justify-between"
+            >
               <div className="flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{error}</span>
@@ -629,6 +627,7 @@ export function OrgTransactionModal({
               <button
                 type="button"
                 onClick={() => setError(null)}
+                aria-label="Dismiss error"
                 className="text-destructive/80 hover:text-destructive font-bold ml-2"
               >
                 ✕
@@ -637,9 +636,15 @@ export function OrgTransactionModal({
           )}
 
           {/* Segmented Control (INCOME | EXPENSE | REFUND) */}
-          <div className="flex items-center justify-center space-x-6 text-sm font-medium tracking-wide">
+          <div
+            role="tablist"
+            aria-label="Transaction type"
+            className="flex items-center justify-center space-x-6 text-sm font-medium tracking-wide"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'income'}
               onClick={() => switchTab('income')}
               className={`flex items-center gap-1.5 pb-1 transition-colors ${
                 activeTab === 'income'
@@ -655,10 +660,12 @@ export function OrgTransactionModal({
               <span>INCOME</span>
             </button>
 
-            <span className="text-border">|</span>
+            <span className="text-border" aria-hidden="true">|</span>
 
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'expense'}
               onClick={() => switchTab('expense')}
               className={`flex items-center gap-1.5 pb-1 transition-colors ${
                 activeTab === 'expense'
@@ -676,9 +683,11 @@ export function OrgTransactionModal({
 
             {!isWallet && (
               <>
-                <span className="text-border">|</span>
+                <span className="text-border" aria-hidden="true">|</span>
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'refund'}
                   onClick={() => switchTab('refund')}
                   className={`flex items-center gap-1.5 pb-1 transition-colors ${
                     activeTab === 'refund'
@@ -699,125 +708,103 @@ export function OrgTransactionModal({
 
           {/* Two-Selector Row (mirrors Wallet Account | Category grid) */}
           {activeTab === 'refund' ? (
-            <div className="rounded-xl border border-border bg-card/80 px-4 py-3 flex items-center justify-center gap-2.5 text-sm font-medium text-muted-foreground shadow-sm">
+            <div className="rounded-xl border border-border bg-card px-4 py-3 flex items-center justify-center gap-2.5 text-sm font-medium text-muted-foreground shadow-sm">
               <RefreshCw className={`h-4 w-4 shrink-0 ${accentText}`} />
               <span>Deducts from your outstanding personal contributions</span>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 relative">
-              {/* LEFT SELECTOR: Funded By (Income) or Expense Type (Expense) */}
-              <div className="relative">
-                <span className="block text-[11px] font-medium text-muted-foreground text-center mb-1">
-                  {activeTab === 'income' ? 'Funded By' : 'Expense Type'}
-                </span>
-                <button
-                  type="button"
-                  disabled={activeTab === 'expense' && isWallet}
-                  onClick={() => {
-                    setShowCategoryDropdown(false)
-                    setShowMirrorDropdown(false)
-                    setShowTypeDropdown((v) => !v)
-                  }}
-                  className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl border border-border bg-card/80 hover:bg-muted text-foreground font-semibold text-sm transition-all shadow-sm disabled:opacity-70"
+            <div className="grid grid-cols-2 gap-3">
+              {/* LEFT SELECTOR: Received Into (Income) or Expense Type (Expense) */}
+              <div>
+                <label
+                  htmlFor="org-tx-fund-type"
+                  className="block text-xs font-medium text-muted-foreground text-center mb-1"
                 >
-                  {activeTab === 'income' ? (
-                    fundedByType === 'business' ? (
-                      <Building2 className={`h-4 w-4 ${accentText}`} />
-                    ) : (
-                      <User className={`h-4 w-4 ${accentText}`} />
-                    )
-                  ) : expenseType === 'business' ? (
-                    <Briefcase className={`h-4 w-4 ${accentText}`} />
-                  ) : (
-                    <User className={`h-4 w-4 ${accentText}`} />
-                  )}
-                  <span className="truncate">
-                    {activeTab === 'income'
-                      ? fundedByType === 'business'
-                        ? 'Organization'
-                        : 'Personal'
-                      : expenseType === 'business'
-                      ? 'Business'
-                      : 'Personal'}
-                  </span>
-                </button>
-
-                {showTypeDropdown && (
-                  <div className="absolute top-full left-0 right-0 mt-1 z-30 rounded-xl border border-border bg-card p-1.5 shadow-2xl">
-                    {(['business', 'personal'] as const).map((opt) => {
-                      const isSelected =
-                        activeTab === 'income'
-                          ? fundedByType === opt
-                          : expenseType === opt
-                      const label =
-                        activeTab === 'income'
-                          ? opt === 'business'
-                            ? 'Organization'
-                            : 'Personal'
-                          : opt === 'business'
-                          ? 'Business'
-                          : 'Personal'
-
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => {
-                            if (activeTab === 'income') setFundedByType(opt)
-                            else setExpenseType(opt)
-                            setShowTypeDropdown(false)
-                          }}
-                          className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
-                            isSelected
-                              ? `${accentDropdownActive} font-semibold`
-                              : 'text-foreground hover:bg-muted'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
+                  {activeTab === 'income' ? 'Received Into' : 'Expense Type'}
+                </label>
+                <Select
+                  value={activeTab === 'income' ? fundedByType : expenseType}
+                  onValueChange={(val) => {
+                    const next = val as 'business' | 'personal'
+                    if (activeTab === 'income') setFundedByType(next)
+                    else setExpenseType(next)
+                  }}
+                  disabled={activeTab === 'expense' && isWallet}
+                >
+                  <SelectTrigger
+                    id="org-tx-fund-type"
+                    className="h-11 rounded-xl bg-card font-semibold text-sm shadow-sm"
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      {activeTab === 'income' ? (
+                        fundedByType === 'business' ? (
+                          <Building2 className={`h-4 w-4 shrink-0 ${accentText}`} />
+                        ) : (
+                          <User className={`h-4 w-4 shrink-0 ${accentText}`} />
+                        )
+                      ) : expenseType === 'business' ? (
+                        <Briefcase className={`h-4 w-4 shrink-0 ${accentText}`} />
+                      ) : (
+                        <User className={`h-4 w-4 shrink-0 ${accentText}`} />
+                      )}
+                      <SelectValue />
+                    </div>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="business">
+                      {activeTab === 'income' ? 'Organization' : 'Business'}
+                    </SelectItem>
+                    <SelectItem value="personal">Personal</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {/* RIGHT SELECTOR: Category */}
-              <div className="relative">
-                <span className="block text-[11px] font-medium text-muted-foreground text-center mb-1">
+              <div>
+                <span className="block text-xs font-medium text-muted-foreground text-center mb-1">
                   Category
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowTypeDropdown(false)
-                    setShowMirrorDropdown(false)
-                    setShowCategoryDropdown((v) => !v)
-                  }}
-                  className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl border border-border bg-card/80 hover:bg-muted text-foreground font-semibold text-sm transition-all shadow-sm"
-                >
-                  <Tag className={`h-4 w-4 ${accentText}`} />
-                  <span className="truncate">{category || 'Category'}</span>
-                </button>
-
-                {showCategoryDropdown && (
-                  <div className="absolute top-full left-0 right-0 mt-1 z-30 rounded-xl border border-border bg-card p-2 shadow-2xl max-h-60 overflow-y-auto space-y-1">
-                    <div className="flex items-center gap-1.5 pb-1 border-b border-border mb-1">
+                <DropdownMenu open={categoryMenuOpen} onOpenChange={setCategoryMenuOpen}>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Category: ${category || 'Select category'}`}
+                      className="w-full h-11 flex items-center justify-between gap-2 px-3 rounded-xl border border-input bg-card hover:bg-muted text-foreground font-semibold text-sm transition-colors shadow-sm"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Tag className={`h-4 w-4 shrink-0 ${accentText}`} />
+                        <span className="truncate">{category || 'Category'}</span>
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    className="w-64 max-h-72 overflow-y-auto p-2 space-y-1"
+                  >
+                    <div
+                      className="flex items-center gap-1.5 pb-1.5 border-b border-border mb-1"
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
                       <input
                         type="text"
+                        aria-label="New category name"
                         value={customCategoryInput}
                         onChange={(e) => setCustomCategoryInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          e.stopPropagation()
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            addCustomCategory()
+                          }
+                        }}
                         placeholder="New category..."
                         className="w-full bg-background border border-input rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                       />
                       <button
                         type="button"
-                        onClick={() => {
-                          if (customCategoryInput.trim()) {
-                            setCategory(customCategoryInput.trim())
-                            setCustomCategoryInput('')
-                            setShowCategoryDropdown(false)
-                          }
-                        }}
+                        aria-label="Add custom category"
+                        onClick={addCustomCategory}
                         className={`px-2.5 py-1.5 rounded-lg font-bold text-xs transition-colors ${accentButtonBg}`}
                       >
                         <Plus className="h-3.5 w-3.5" />
@@ -825,136 +812,105 @@ export function OrgTransactionModal({
                     </div>
 
                     {currentCategoriesList.map((cat) => (
-                      <button
+                      <DropdownMenuItem
                         key={cat}
-                        type="button"
-                        onClick={() => {
+                        onSelect={() => {
                           setCategory(cat)
-                          setShowCategoryDropdown(false)
+                          setCategoryMenuOpen(false)
                         }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
-                          cat === category
-                            ? `${accentDropdownActive} font-semibold`
-                            : 'text-foreground hover:bg-muted'
-                        }`}
+                        className={cat === category ? `${accentDropdownActive} font-semibold` : ''}
                       >
                         {cat}
-                      </button>
+                      </DropdownMenuItem>
                     ))}
 
-                    <div className="pt-1 mt-1 border-t border-border">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowCategoryDropdown(false)
-                          setManageCategoriesOpen(true)
-                        }}
-                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                      >
-                        <Settings2 className="h-3.5 w-3.5" />
-                        <span>Manage &amp; unify categories</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setCategoryMenuOpen(false)
+                        setManageCategoriesOpen(true)
+                      }}
+                      className="text-xs font-semibold text-muted-foreground"
+                    >
+                      <Settings2 className="mr-2 h-3.5 w-3.5" />
+                      Manage &amp; unify categories
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </div>
           )}
 
           {/* Optional Auto-Mirror to Personal Wallet Sub-Account */}
           {canMirror && mirrorContext && (
-            <div className="relative">
+            <div>
               <div className="flex items-center justify-between mb-1 px-0.5">
-                <span className="text-[11px] font-medium text-muted-foreground">
+                <label
+                  htmlFor="org-tx-mirror-account"
+                  className="text-xs font-medium text-muted-foreground"
+                >
                   Mirror to {mirrorContext.walletOrgName} (Optional)
-                </span>
+                </label>
                 {selectedMirrorAccount && (
                   <button
                     type="button"
                     onClick={() => selectMirrorAccount('')}
-                    className="text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                    className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
                   >
                     Clear
                   </button>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowTypeDropdown(false)
-                  setShowCategoryDropdown(false)
-                  setShowMirrorDropdown((v) => !v)
-                }}
-                className="w-full flex items-center justify-between gap-2.5 px-4 py-2.5 rounded-xl border border-border bg-card/80 hover:bg-muted text-foreground text-sm transition-all shadow-sm"
+              <Select
+                value={mirrorWalletAccountId || '__none__'}
+                onValueChange={(val) => selectMirrorAccount(val === '__none__' ? '' : val)}
               >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <Wallet className={`h-4 w-4 shrink-0 ${selectedMirrorAccount ? accentText : 'text-muted-foreground'}`} />
-                  <span className={`truncate ${selectedMirrorAccount ? 'font-semibold' : 'text-muted-foreground'}`}>
-                    {selectedMirrorAccount
-                      ? `${selectedMirrorAccount.name} (${
-                          activeTab === 'income' ? '+' : '−'
-                        } via ${mirrorContext.linkedAccountName})`
-                      : "Don't mirror (Org only)"}
-                  </span>
-                </span>
-                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-              </button>
-
-              {showMirrorDropdown && (
-                <div className="absolute top-full left-0 right-0 mt-1 z-30 rounded-xl border border-border bg-card p-1.5 shadow-2xl max-h-56 overflow-y-auto space-y-0.5">
-                  <button
-                    type="button"
-                    onClick={() => selectMirrorAccount('')}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
-                      !mirrorWalletAccountId
-                        ? `${accentDropdownActive} font-semibold`
-                        : 'text-foreground hover:bg-muted'
-                    }`}
-                  >
-                    Don&apos;t mirror (Org only)
-                  </button>
-                  {mirrorContext.accounts.map((acc) => (
-                    <button
-                      key={acc.id}
-                      type="button"
-                      onClick={() => selectMirrorAccount(acc.id)}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors ${
-                        mirrorWalletAccountId === acc.id
-                          ? `${accentDropdownActive} font-semibold`
-                          : 'text-foreground hover:bg-muted'
+                <SelectTrigger
+                  id="org-tx-mirror-account"
+                  className="h-11 rounded-xl bg-card text-sm shadow-sm"
+                >
+                  <div className="flex items-center gap-2 min-w-0 truncate">
+                    <Wallet
+                      className={`h-4 w-4 shrink-0 ${
+                        selectedMirrorAccount ? accentText : 'text-muted-foreground'
                       }`}
-                    >
-                      <span className="truncate">{acc.name}</span>
-                      <span className="text-xs text-muted-foreground ml-2 shrink-0">
-                        {formatCurrency(acc.current_balance, currency)}
-                      </span>
-                    </button>
+                    />
+                    <SelectValue placeholder="Don't mirror (Org only)" />
+                  </div>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Don&apos;t mirror (Org only)</SelectItem>
+                  {mirrorContext.accounts.map((acc) => (
+                    <SelectItem key={acc.id} value={acc.id}>
+                      {acc.name} ({formatCurrency(acc.current_balance, currency)})
+                    </SelectItem>
                   ))}
-                </div>
-              )}
+                </SelectContent>
+              </Select>
             </div>
           )}
 
           {/* Notes Textarea */}
-          <div className="rounded-xl border border-border bg-card/70 p-3 shadow-sm">
+          <div className="rounded-xl border border-border bg-card p-3 shadow-sm">
             <textarea
+              aria-label="Transaction notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Add notes"
-              rows={3}
+              rows={2}
               className="w-full bg-transparent text-foreground placeholder:text-muted-foreground text-sm focus:outline-none resize-none"
             />
           </div>
 
           {/* Large Amount Display Area */}
           <div className="space-y-1">
-            <div className="rounded-2xl border border-border bg-card/70 px-6 py-4 flex items-center justify-between shadow-sm">
+            <div className="rounded-2xl border border-border bg-card px-6 py-4 flex items-center justify-between shadow-sm">
               <div className="flex-1 overflow-x-auto text-right pr-4">
-                <span className={`text-4xl font-light tracking-tight ${accentText}`}>
+                <span className={`text-4xl font-light tracking-tight tabular-nums ${accentText}`}>
                   {displayExpr}
                 </span>
                 {displayExpr !== '-' && displayExpr.match(/[+\-×÷]/) && (
-                  <div className="text-xs text-muted-foreground mt-0.5">
+                  <div className="text-xs text-muted-foreground mt-0.5 tabular-nums">
                     = {formatCurrency(evaluatedAmount, currency)}
                   </div>
                 )}
@@ -965,6 +921,7 @@ export function OrgTransactionModal({
                 onClick={() => handleKeypadPress('BACKSPACE')}
                 className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                 title="Backspace"
+                aria-label="Backspace"
               >
                 <Delete className="h-6 w-6" />
               </button>
@@ -977,7 +934,7 @@ export function OrgTransactionModal({
               </div>
             )}
             {evaluatedAmount < 0 && (
-              <div className="flex items-center gap-1.5 text-xs text-amber-500 px-2 mt-1">
+              <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 px-2 mt-1">
                 <AlertCircle className="h-3.5 w-3.5" />
                 <span>Negative result will be recorded as a positive value</span>
               </div>
@@ -1005,7 +962,7 @@ export function OrgTransactionModal({
                         ? `h-14 rounded-xl font-bold text-xl transition-colors shadow-sm ${accentButtonBg}`
                         : isOp
                         ? 'h-14 rounded-xl bg-secondary/80 text-secondary-foreground font-medium text-xl hover:bg-secondary transition-colors border border-border/50 shadow-sm'
-                        : 'h-14 rounded-xl bg-card/80 text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm'
+                        : 'h-14 rounded-xl bg-card text-foreground font-medium text-xl hover:bg-muted transition-colors border border-border/50 shadow-sm'
                     }
                   >
                     {key}
@@ -1015,38 +972,70 @@ export function OrgTransactionModal({
             )}
           </div>
 
-          {/* Date & Time Footer */}
+          {/* Visible Safari-Safe Date & Time Controls */}
           {activeTab !== 'refund' ? (
-            <div className="flex items-center justify-between pt-2 border-t border-border text-xs font-medium text-muted-foreground">
-              <label className="flex items-center gap-2 cursor-pointer hover:text-foreground transition-colors">
-                <Calendar className={`h-4 w-4 ${accentText}`} />
-                <span>{formatDisplayDate(txDate)}</span>
+            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border">
+              <div className="space-y-1">
+                <label
+                  htmlFor="org-tx-date"
+                  className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                >
+                  <Calendar className={`h-3.5 w-3.5 ${accentText}`} />
+                  <span>Date</span>
+                </label>
                 <input
+                  id="org-tx-date"
                   type="date"
                   value={txDate}
                   onChange={(e) => setTxDate(e.target.value)}
-                  className="sr-only"
+                  className="w-full h-10 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 />
-              </label>
+              </div>
 
-              <span className="text-border">|</span>
-
-              <label className="flex items-center gap-2 cursor-pointer hover:text-foreground transition-colors">
-                <Clock className={`h-4 w-4 ${accentText}`} />
-                <span>{formatDisplayTime(txTime)}</span>
+              <div className="space-y-1">
+                <label
+                  htmlFor="org-tx-time"
+                  className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                >
+                  <Clock className={`h-3.5 w-3.5 ${accentText}`} />
+                  <span>Time</span>
+                </label>
                 <input
+                  id="org-tx-time"
                   type="time"
                   value={txTime}
                   onChange={(e) => setTxTime(e.target.value)}
-                  className="sr-only"
+                  className="w-full h-10 rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 />
-              </label>
+              </div>
             </div>
           ) : (
             <div className="pt-2 border-t border-border text-center text-xs font-medium text-muted-foreground">
               Refunds are recorded with the current timestamp
             </div>
           )}
+
+          {/* Bottom Action Bar (Thumb-Reachable on Mobile, Compact on Desktop) */}
+          <div className="flex items-center gap-3 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="flex-1 h-11"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSave}
+              disabled={!isAmountValid || isSubmitting}
+              className={`flex-[2] h-11 gap-2 font-semibold ${accentButtonBg} disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none`}
+            >
+              <Check className="h-4 w-4" />
+              <span>{isSubmitting ? 'Saving...' : 'Save Transaction'}</span>
+            </Button>
+          </div>
         </div>
       </div>
 
