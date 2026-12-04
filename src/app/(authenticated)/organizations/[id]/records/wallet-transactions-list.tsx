@@ -42,7 +42,7 @@ function getWalletBadge(type: string) {
     case "expense":
       return <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400">Expense</Badge>
     case "transfer":
-      return <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-400">Transfer</Badge>
+      return <Badge variant="outline" className="bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-400">Transfer</Badge>
     default:
       return <Badge variant="outline">{type}</Badge>
   }
@@ -167,7 +167,7 @@ export function WalletTransactionsList({
                     tx.type === 'income'
                       ? 'text-emerald-700 dark:text-emerald-400'
                       : tx.type === 'transfer'
-                      ? 'text-purple-700 dark:text-purple-400'
+                      ? 'text-sky-700 dark:text-sky-400'
                       : 'text-rose-600 dark:text-rose-400'
                   }>
                     {tx.type === 'income' ? '+ ' : tx.type === 'transfer' ? '' : '- '}
@@ -181,6 +181,7 @@ export function WalletTransactionsList({
                         variant="ghost"
                         size="sm"
                         className="h-8 w-8 p-0"
+                        aria-label={`Actions for ${tx.category || tx.type} transaction`}
                       >
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>

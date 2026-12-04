@@ -491,46 +491,8 @@ export function OrganizationSettings({
 						</CardHeader>
 						<CardContent className="space-y-4">
 							<p className="text-sm text-muted-foreground">
-								Categories are separated into Income and Expense so you only see relevant options when recording transactions. You can also unify duplicate or misspelled categories across existing records.
+								Categories are separated into Income and Expense so you only see relevant options when recording transactions. Click Manage Categories to add, rename, or unify categories across existing records.
 							</p>
-
-							{isWallet && (
-								<div className="space-y-2">
-									<div>
-										<span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block mb-1.5">
-											Income Categories
-										</span>
-										<div className="flex flex-wrap gap-1.5">
-											{['Salary', 'Freelance', 'Investments', 'Gifts', 'Other Income'].map((cat) => (
-												<Badge
-													key={cat}
-													variant="secondary"
-													className="text-xs font-normal bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-												>
-													{cat}
-												</Badge>
-											))}
-										</div>
-									</div>
-
-									<div className="pt-2 border-t border-border/50">
-										<span className="text-xs font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wider block mb-1.5">
-											Expense Categories
-										</span>
-										<div className="flex flex-wrap gap-1.5">
-											{['Food & Dining', 'Housing', 'Transportation', 'Utilities', 'Other Expense'].map((cat) => (
-												<Badge
-													key={cat}
-													variant="secondary"
-													className="text-xs font-normal bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
-												>
-													{cat}
-												</Badge>
-											))}
-										</div>
-									</div>
-								</div>
-							)}
 
 							<ManageCategoriesDialog
 								open={manageCategoriesOpen}
@@ -730,6 +692,7 @@ export function OrganizationSettings({
 													<Button
 														variant="ghost"
 														size="sm"
+														aria-label={`Delete initial ${typeInfo.label} transaction`}
 														onClick={() => {
 															setSelectedInitialTx(tx.id)
 															setDeleteInitialDialogOpen(true)
@@ -887,9 +850,9 @@ export function OrganizationSettings({
 												) : (
 													<>
 														<div className="space-y-2">
-															<Label>Select New Owner</Label>
+															<Label htmlFor="transfer-new-owner">Select New Owner</Label>
 															<Select value={selectedNewOwner} onValueChange={setSelectedNewOwner}>
-																<SelectTrigger className="w-full">
+																<SelectTrigger id="transfer-new-owner" className="w-full">
 																	<SelectValue placeholder="Choose a member..." />
 																</SelectTrigger>
 																<SelectContent>
@@ -907,11 +870,12 @@ export function OrganizationSettings({
 															)}
 														</div>
 														<div className="space-y-2">
-															<Label>
+															<Label htmlFor="transfer-confirm-org-name">
 																Type <strong className="text-foreground">{organization.name}</strong> to
 																confirm
 															</Label>
 															<Input
+																id="transfer-confirm-org-name"
 																value={transferConfirmation}
 																onChange={(e) => setTransferConfirmation(e.target.value)}
 																placeholder="Enter organization name"
@@ -1017,11 +981,12 @@ export function OrganizationSettings({
 													</div>
 												)}
 												<div className="space-y-2">
-													<Label>
+													<Label htmlFor="delete-confirm-org-name">
 														Type <strong className="text-foreground">{organization.name}</strong> to
 														confirm
 													</Label>
 													<Input
+														id="delete-confirm-org-name"
 														value={deleteConfirmName}
 														onChange={(e) => setDeleteConfirmName(e.target.value)}
 														placeholder={isWallet ? 'Enter wallet name' : 'Enter organization name'}
@@ -1034,7 +999,7 @@ export function OrganizationSettings({
 													)}
 												</div>
 												<div className="space-y-2">
-													<Label>
+													<Label htmlFor="delete-confirm-org-phrase">
 														Type{' '}
 														<strong className="text-foreground">
 															{expectedDeletePhrase}
@@ -1042,6 +1007,7 @@ export function OrganizationSettings({
 														to confirm
 													</Label>
 													<Input
+														id="delete-confirm-org-phrase"
 														value={deleteConfirmPhrase}
 														onChange={(e) => setDeleteConfirmPhrase(e.target.value)}
 														placeholder={expectedDeletePhrase}

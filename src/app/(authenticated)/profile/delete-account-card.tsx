@@ -258,10 +258,11 @@ export function DeleteAccountCard({ email, userId }: DeleteAccountCardProps) {
                   </div>
                   <div className="mt-4 space-y-4">
                     <div className="space-y-2">
-                      <Label>
+                      <Label htmlFor="delete-account-confirm-email">
                         Type <strong className="text-foreground">{email}</strong> to confirm
                       </Label>
                       <Input
+                        id="delete-account-confirm-email"
                         value={deleteConfirmEmail}
                         onChange={(e) => setDeleteConfirmEmail(e.target.value)}
                         placeholder={email}
@@ -274,10 +275,11 @@ export function DeleteAccountCard({ email, userId }: DeleteAccountCardProps) {
                       )}
                     </div>
                     <div className="space-y-2">
-                      <Label>
+                      <Label htmlFor="delete-account-confirm-phrase">
                         Type <strong className="text-foreground">{expectedPhrase}</strong> to confirm
                       </Label>
                       <Input
+                        id="delete-account-confirm-phrase"
                         value={deleteConfirmPhrase}
                         onChange={(e) => setDeleteConfirmPhrase(e.target.value)}
                         placeholder={expectedPhrase}

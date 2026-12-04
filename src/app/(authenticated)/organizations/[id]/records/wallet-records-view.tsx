@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { Search, Filter, X, ArrowLeft, Plus } from "lucide-react"
+import { Search, Filter, X, ArrowLeft, Plus, AlertCircle } from "lucide-react"
 import {
   fetchTransactionsWithFilters,
   fetchTransactionAggregates,
@@ -11,7 +11,6 @@ import {
 } from "./actions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
 import {
   Select,
   SelectContent,
@@ -72,6 +71,7 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
   const [stats, setStats] = useState<FilteredStats | null>(null)
   const [isStatsLoading, setIsStatsLoading] = useState(true)
   const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [hasMore, setHasMore] = useState(false)
   const [nextCursor, setNextCursor] = useState<string | null>(null)
 
@@ -137,24 +137,31 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
   const refreshAll = useCallback(async () => {
     setIsLoading(true)
     setIsStatsLoading(true)
+    setLoadError(null)
 
-    const filters = getFilterParams()
-    const [txResult, aggregates, walletData] = await Promise.all([
-      fetchTransactionsWithFilters(organizationId, {
-        ...filters,
-        limit: 20,
-      }),
-      fetchTransactionAggregates(organizationId, filters),
-      fetchWalletSummary(organizationId),
-    ])
+    try {
+      const filters = getFilterParams()
+      const [txResult, aggregates, walletData] = await Promise.all([
+        fetchTransactionsWithFilters(organizationId, {
+          ...filters,
+          limit: 20,
+        }),
+        fetchTransactionAggregates(organizationId, filters),
+        fetchWalletSummary(organizationId),
+      ])
 
-    setTransactions(txResult.transactions)
-    setNextCursor(txResult.nextCursor)
-    setHasMore(txResult.hasMore)
-    setStats(aggregates)
-    setWalletSummary(walletData)
-    setIsLoading(false)
-    setIsStatsLoading(false)
+      setTransactions(txResult.transactions)
+      setNextCursor(txResult.nextCursor)
+      setHasMore(txResult.hasMore)
+      setStats(aggregates)
+      setWalletSummary(walletData)
+    } catch (err) {
+      console.error("[WalletRecordsView] refreshAll error:", err)
+      setLoadError("Unable to load wallet transactions. Please check your connection and try again.")
+    } finally {
+      setIsLoading(false)
+      setIsStatsLoading(false)
+    }
   }, [organizationId, getFilterParams])
 
   // Load transactions and accurate server aggregates on filter change
@@ -170,6 +177,7 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
     })
       .then((result) => {
         if (!ignore) {
+          setLoadError(null)
           setTransactions(result.transactions)
           setNextCursor(result.nextCursor)
           setHasMore(result.hasMore)
@@ -178,7 +186,10 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
       })
       .catch((err) => {
         console.error("[WalletRecordsView] fetchTransactions error:", err)
-        if (!ignore) setIsLoading(false)
+        if (!ignore) {
+          setLoadError("Unable to load wallet transactions. Please check your connection and try again.")
+          setIsLoading(false)
+        }
       })
 
     // 2. Fetch server aggregates across ALL matching records (accurate totals)
@@ -449,15 +460,16 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
         {activeFilters.length > 0 && (
           <div className="flex flex-wrap gap-2 items-center">
             {activeFilters.map((filter) => (
-              <Badge
+              <button
                 key={filter.key}
-                variant="secondary"
-                className="flex items-center gap-2 cursor-pointer hover:bg-gray-300 dark:hover:bg-gray-700"
+                type="button"
                 onClick={() => clearFilter(filter.key)}
+                aria-label={`Remove filter ${filter.label}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-transparent bg-secondary px-2.5 py-0.5 text-xs font-semibold text-secondary-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {filter.label}
-                <X className="h-3 w-3" />
-              </Badge>
+                <span>{filter.label}</span>
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
             ))}
             <Button
               variant="outline"
@@ -471,15 +483,39 @@ export function WalletRecordsView({ currency }: WalletRecordsViewProps) {
         )}
       </div>
 
+      {/* Fetch Error Banner */}
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void refreshAll()}
+            className="shrink-0 self-start sm:self-auto"
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
       {/* Transactions List */}
-      <WalletTransactionsList
-        transactions={transactions}
-        organizationId={organizationId}
-        isLoading={isLoading}
-        currency={currency}
-        onEdit={handleEdit}
-        onDelete={handleEditSave}
-      />
+      {(!loadError || transactions.length > 0) && (
+        <WalletTransactionsList
+          transactions={transactions}
+          organizationId={organizationId}
+          isLoading={isLoading}
+          currency={currency}
+          onEdit={handleEdit}
+          onDelete={handleEditSave}
+        />
+      )}
 
       {/* Infinite scroll target */}
       <div ref={observerTarget} className="h-8 flex items-center justify-center">
