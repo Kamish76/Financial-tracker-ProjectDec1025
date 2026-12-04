@@ -116,7 +116,7 @@ export async function Hero() {
           {/* Primary & Secondary Actions */}
           <div className="flex flex-wrap items-center gap-3 [flex-wrap:balance]">
             <Button size="lg" className="gap-2 px-6 shadow-xs" asChild>
-              <Link href="/auth">
+              <Link href="/auth?mode=signup" rel="nofollow">
                 Start tracking free
                 <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
