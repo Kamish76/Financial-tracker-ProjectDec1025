@@ -283,6 +283,148 @@ describe('Unit Tests: Financial Accounting Calculations & Precision', () => {
       expect(stats.totals.cashOnHand).toBe(6400)
       expect(stats.totals.actualExpensesWithoutCapital).toBe(4500)
     })
+
+    it('disambiguates the organization_members -> profiles FK to avoid PGRST201 and maps full_name', async () => {
+      let capturedMemberSelect = ''
+
+      vi.spyOn(supabaseServer, 'createAdminClient').mockImplementation(() => {
+        return {
+          rpc: async (fn: string) => {
+            if (fn === 'get_org_member_emails') {
+              return { data: [{ user_id: 'user-1', email: 'owner@org.com' }], error: null }
+            }
+            return { data: null, error: null }
+          },
+          from: (table: string) => {
+            const queryBuilder = {
+              select: (cols: string) => {
+                if (table === 'organization_members') {
+                  capturedMemberSelect = cols
+                }
+                return queryBuilder
+              },
+              eq: () => queryBuilder,
+              limit: () => queryBuilder,
+              then: (resolve: (val: unknown) => unknown) => {
+                if (table === 'organization_members') {
+                  if (!capturedMemberSelect.includes('profiles!organization_members_user_id_fkey')) {
+                    return resolve({
+                      data: null,
+                      error: {
+                        code: 'PGRST201',
+                        message:
+                          "Could not embed because more than one relationship was found for 'organization_members' and 'profiles'",
+                      },
+                    })
+                  }
+                  return resolve({
+                    data: [
+                      {
+                        user_id: 'user-1',
+                        role: 'owner',
+                        is_active: true,
+                        profiles: { full_name: 'Alice Owner' },
+                      },
+                    ],
+                    error: null,
+                  })
+                }
+                return resolve({ data: [], error: null })
+              },
+            }
+            return queryBuilder
+          },
+        } as unknown as ReturnType<typeof supabaseServer.createAdminClient>
+      })
+
+      const stats = await getOrganizationStats(mockOrgId)
+      expect(capturedMemberSelect).toContain('profiles!organization_members_user_id_fkey(full_name)')
+      expect(stats.members).toHaveLength(1)
+      expect(stats.members[0].full_name).toBe('Alice Owner')
+      expect(stats.members[0].email).toBe('owner@org.com')
+    })
+
+    it('MembersPage disambiguates profiles FK and unwraps single-object profile without leaking profiles key', async () => {
+      const capturedSelects: string[] = []
+      const guards = await import('@/lib/auth/guards')
+      vi.spyOn(guards, 'requireOrgMembership').mockResolvedValue({
+        user: { id: 'user-1', email: 'owner@org.com' } as never,
+        membership: { organization_id: mockOrgId, user_id: 'user-1', role: 'owner', is_active: true } as never,
+      })
+
+      vi.spyOn(supabaseServer, 'createAdminClient').mockImplementation(() => {
+        return {
+          from: (table: string) => {
+            let lastSelect = ''
+            let isActiveFilter: boolean | null = null
+            const queryBuilder = {
+              select: (cols: string) => {
+                lastSelect = cols
+                if (table === 'organization_members') {
+                  capturedSelects.push(cols)
+                }
+                return queryBuilder
+              },
+              eq: (col: string, val: unknown) => {
+                if (col === 'is_active') isActiveFilter = val as boolean
+                return queryBuilder
+              },
+              order: () => queryBuilder,
+              maybeSingle: async () => ({
+                data: { id: mockOrgId, name: 'Test Org', description: 'Business org' },
+                error: null,
+              }),
+              then: (resolve: (val: unknown) => unknown) => {
+                if (table === 'organization_members') {
+                  if (!lastSelect.includes('profiles!organization_members_user_id_fkey')) {
+                    return resolve({
+                      data: null,
+                      error: { code: 'PGRST201', message: 'ambiguous relationship' },
+                    })
+                  }
+                  if (isActiveFilter === true) {
+                    return resolve({
+                      data: [
+                        {
+                          organization_id: mockOrgId,
+                          user_id: 'user-1',
+                          role: 'owner',
+                          invited_by: null,
+                          created_at: '2026-01-01T00:00:00Z',
+                          is_active: true,
+                          deactivated_at: null,
+                          profiles: {
+                            id: 'user-1',
+                            full_name: 'Alice Owner',
+                            avatar_url: null,
+                            created_at: '2026-01-01T00:00:00Z',
+                          },
+                        },
+                      ],
+                      error: null,
+                    })
+                  }
+                }
+                return resolve({ data: [], error: null })
+              },
+            }
+            return queryBuilder
+          },
+        } as unknown as ReturnType<typeof supabaseServer.createAdminClient>
+      })
+
+      const { default: MembersPage } = await import('@/app/(authenticated)/organizations/[id]/members/page')
+      const tree = await MembersPage({ params: Promise.resolve({ id: mockOrgId }) })
+      const children = (tree as { props: { children: Array<{ props?: { activeMembers?: Array<Record<string, unknown>> } }> } }).props.children
+      const memberListEl = children.find((c) => c && typeof c === 'object' && c.props?.activeMembers)
+      const activeMembers = memberListEl?.props?.activeMembers
+
+      expect(capturedSelects.length).toBeGreaterThanOrEqual(1)
+      expect(capturedSelects.every((s) => s.includes('profiles!organization_members_user_id_fkey'))).toBe(true)
+      expect(activeMembers).toHaveLength(1)
+      expect((activeMembers?.[0]?.profile as { full_name?: string })?.full_name).toBe('Alice Owner')
+      expect('profiles' in (activeMembers?.[0] ?? {})).toBe(false)
+    })
   })
 
   describe('Account Deletion Endpoint Authentication Security (BOLA Prevention)', () => {
