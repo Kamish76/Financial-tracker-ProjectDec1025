@@ -283,6 +283,66 @@ describe('Unit Tests: Financial Accounting Calculations & Precision', () => {
       expect(stats.totals.cashOnHand).toBe(6400)
       expect(stats.totals.actualExpensesWithoutCapital).toBe(4500)
     })
+
+    it('disambiguates the organization_members -> profiles FK to avoid PGRST201 and maps full_name', async () => {
+      let capturedMemberSelect = ''
+
+      vi.spyOn(supabaseServer, 'createAdminClient').mockImplementation(() => {
+        return {
+          rpc: async (fn: string) => {
+            if (fn === 'get_org_member_emails') {
+              return { data: [{ user_id: 'user-1', email: 'owner@org.com' }], error: null }
+            }
+            return { data: null, error: null }
+          },
+          from: (table: string) => {
+            const queryBuilder = {
+              select: (cols: string) => {
+                if (table === 'organization_members') {
+                  capturedMemberSelect = cols
+                }
+                return queryBuilder
+              },
+              eq: () => queryBuilder,
+              limit: () => queryBuilder,
+              then: (resolve: (val: unknown) => unknown) => {
+                if (table === 'organization_members') {
+                  if (!capturedMemberSelect.includes('profiles!organization_members_user_id_fkey')) {
+                    return resolve({
+                      data: null,
+                      error: {
+                        code: 'PGRST201',
+                        message:
+                          "Could not embed because more than one relationship was found for 'organization_members' and 'profiles'",
+                      },
+                    })
+                  }
+                  return resolve({
+                    data: [
+                      {
+                        user_id: 'user-1',
+                        role: 'owner',
+                        is_active: true,
+                        profiles: { full_name: 'Alice Owner' },
+                      },
+                    ],
+                    error: null,
+                  })
+                }
+                return resolve({ data: [], error: null })
+              },
+            }
+            return queryBuilder
+          },
+        } as unknown as ReturnType<typeof supabaseServer.createAdminClient>
+      })
+
+      const stats = await getOrganizationStats(mockOrgId)
+      expect(capturedMemberSelect).toContain('profiles!organization_members_user_id_fkey(full_name)')
+      expect(stats.members).toHaveLength(1)
+      expect(stats.members[0].full_name).toBe('Alice Owner')
+      expect(stats.members[0].email).toBe('owner@org.com')
+    })
   })
 
   describe('Account Deletion Endpoint Authentication Security (BOLA Prevention)', () => {

@@ -10,7 +10,7 @@ type PageProps = {
 }
 
 type MemberRow = Omit<MemberWithProfile, 'profile'> & {
-  profiles?: Array<MemberWithProfile['profile']>
+  profiles?: MemberWithProfile['profile'] | Array<MemberWithProfile['profile']> | null
 }
 
 const MEMBER_SELECT = `
@@ -21,7 +21,7 @@ const MEMBER_SELECT = `
   created_at,
   is_active,
   deactivated_at,
-  profiles (
+  profiles!organization_members_user_id_fkey (
     id,
     full_name,
     avatar_url,
@@ -30,13 +30,19 @@ const MEMBER_SELECT = `
 `
 
 function mapMemberProfiles(rows: MemberRow[] | null): MemberWithProfile[] {
-  return (rows || []).map((member) => ({
-    ...member,
-    profile:
-      member.profiles && member.profiles.length > 0
-        ? member.profiles[0]
-        : { id: member.user_id, full_name: null, avatar_url: null, created_at: new Date().toISOString() },
-  }))
+  return (rows || []).map((member) => {
+    const profileEntry = Array.isArray(member.profiles) ? member.profiles[0] : member.profiles
+    return {
+      ...member,
+      profile:
+        profileEntry ?? {
+          id: member.user_id,
+          full_name: null,
+          avatar_url: null,
+          created_at: new Date().toISOString(),
+        },
+    }
+  })
 }
 
 export default async function MembersPage({ params }: PageProps) {
