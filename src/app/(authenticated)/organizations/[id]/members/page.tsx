@@ -30,8 +30,8 @@ const MEMBER_SELECT = `
 `
 
 function mapMemberProfiles(rows: MemberRow[] | null): MemberWithProfile[] {
-  return (rows || []).map((member) => {
-    const profileEntry = Array.isArray(member.profiles) ? member.profiles[0] : member.profiles
+  return (rows || []).map(({ profiles, ...member }) => {
+    const profileEntry = Array.isArray(profiles) ? profiles[0] : profiles
     return {
       ...member,
       profile:
