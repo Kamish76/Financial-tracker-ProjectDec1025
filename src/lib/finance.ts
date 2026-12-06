@@ -64,7 +64,7 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
       .limit(10000),
     admin
       .from('organization_members')
-      .select('user_id, role, is_active, profiles(full_name)')
+      .select('user_id, role, is_active, profiles!organization_members_user_id_fkey(full_name)')
       .eq('organization_id', organizationId),
     admin
       .from('reimbursement_requests')
