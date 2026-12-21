@@ -8,6 +8,7 @@ export type Totals = {
   actualExpensesWithoutCapital: number
   cashOnHand: number
   actualExpensesVsIncome: number
+  totalAccruedSalary: number
 }
 
 export type MemberBalance = {
@@ -17,9 +18,12 @@ export type MemberBalance = {
   role?: string | null
   is_active?: boolean
   businessHeld: number
+  capitalContributed: number
+  equitySharePct: number
   contributedPersonal: number
   reimbursementsPaid: number
   outstandingReimbursable: number
+  accruedSalaryBalance: number
 }
 
 export type OrganizationStats = {
@@ -27,12 +31,13 @@ export type OrganizationStats = {
   members: MemberBalance[]
 }
 
-type TransactionRow = {
+export type FinanceTransactionRow = {
   type: string
   amount: number | string | null
   category: string | null
   funded_by_type: string | null
   funded_by_user_id: string | null
+  is_capital?: boolean | null
 }
 
 type MemberRow = {
@@ -47,6 +52,41 @@ type ReimbursementRow = {
   amount: number | string | null
 }
 
+export type SalaryLedgerRow = {
+  entry_type: 'accrual' | 'payout' | string
+  recipient_user_id: string | null
+  amount: number | string | null
+  applies_to_accrual?: boolean | null
+}
+
+export function isCapitalTransaction(tx: Pick<FinanceTransactionRow, 'category' | 'is_capital'>): boolean {
+  if (tx.is_capital === true) return true
+  return (tx.category ?? '').trim().toLowerCase() === 'capital'
+}
+
+export function computeSalaryReserveByUser(entries: SalaryLedgerRow[]): Record<string, number> {
+  const accrued: Record<string, number> = {}
+  const claimed: Record<string, number> = {}
+
+  for (const entry of entries) {
+    const uid = entry.recipient_user_id
+    if (!uid) continue
+    const amount = Number(entry.amount ?? 0)
+    if (!Number.isFinite(amount) || amount <= 0) continue
+
+    if (entry.entry_type === 'accrual') {
+      accrued[uid] = (accrued[uid] ?? 0) + amount
+    } else if (entry.entry_type === 'payout' && entry.applies_to_accrual === true) {
+      claimed[uid] = (claimed[uid] ?? 0) + amount
+    }
+  }
+
+  const reserveByUser: Record<string, number> = {}
+  for (const uid of Object.keys(accrued)) {
+    reserveByUser[uid] = Math.max((accrued[uid] ?? 0) - (claimed[uid] ?? 0), 0)
+  }
+  return reserveByUser
+}
 
 /**
  * Computes organization-level totals and per-member balances.
@@ -55,30 +95,47 @@ type ReimbursementRow = {
 export async function getOrganizationStats(organizationId: string): Promise<OrganizationStats> {
   const admin = createAdminClient()
 
-  const [totalsRpcResult, transactionsResult, membersResult, reimbursementsResult] = await Promise.all([
-    admin.rpc('get_organization_financial_totals', { p_org_id: organizationId }),
-    admin
-      .from('transactions')
-      .select('type, amount, category, funded_by_type, funded_by_user_id')
-      .eq('organization_id', organizationId)
-      .limit(10000),
-    admin
-      .from('organization_members')
-      .select('user_id, role, is_active, profiles!organization_members_user_id_fkey(full_name)')
-      .eq('organization_id', organizationId),
-    admin
-      .from('reimbursement_requests')
-      .select('from_user_id, amount')
-      .eq('organization_id', organizationId)
-      .eq('status', 'paid')
-      .limit(10000),
-  ])
+  const [totalsRpcResult, transactionsResult, membersResult, reimbursementsResult, salaryLedgerResult] =
+    await Promise.all([
+      admin.rpc('get_organization_financial_totals', { p_org_id: organizationId }),
+      admin
+        .from('transactions')
+        .select('type, amount, category, funded_by_type, funded_by_user_id, is_capital')
+        .eq('organization_id', organizationId)
+        .limit(10000),
+      admin
+        .from('organization_members')
+        .select('user_id, role, is_active, profiles!organization_members_user_id_fkey(full_name)')
+        .eq('organization_id', organizationId),
+      admin
+        .from('reimbursement_requests')
+        .select('from_user_id, amount')
+        .eq('organization_id', organizationId)
+        .eq('status', 'paid')
+        .limit(10000),
+      admin
+        .from('salary_ledger')
+        .select('entry_type, recipient_user_id, amount, applies_to_accrual')
+        .eq('organization_id', organizationId)
+        .limit(10000),
+    ])
 
+  // Graceful fallback if migration 023 hasn't added `is_capital` yet
+  let transactions = (transactionsResult.data || []) as FinanceTransactionRow[]
   if (transactionsResult.error) {
-    console.error('[finance] transactions aggregate error', {
-      organizationId,
-      error: transactionsResult.error.message,
-    })
+    if (transactionsResult.error.message?.includes('is_capital')) {
+      const legacyTx = await admin
+        .from('transactions')
+        .select('type, amount, category, funded_by_type, funded_by_user_id')
+        .eq('organization_id', organizationId)
+        .limit(10000)
+      transactions = (legacyTx.data || []) as FinanceTransactionRow[]
+    } else {
+      console.error('[finance] transactions aggregate error', {
+        organizationId,
+        error: transactionsResult.error.message,
+      })
+    }
   }
 
   if (membersResult.error) {
@@ -92,7 +149,11 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
     })
   }
 
-  const transactions = (transactionsResult.data || []) as TransactionRow[]
+  // Graceful ignore if `salary_ledger` table does not exist yet before migration 023
+  const salaryLedgerRows: SalaryLedgerRow[] = salaryLedgerResult.error
+    ? []
+    : ((salaryLedgerResult.data || []) as SalaryLedgerRow[])
+
   const members = (membersResult.data || []) as MemberRow[]
   const reimbursementRows = (reimbursementsResult.data || []) as ReimbursementRow[]
 
@@ -122,9 +183,12 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
       if (type === 'expense_business') totalExpensesBusiness += amount
       if (type === 'expense_personal') totalExpensesPersonal += amount
       if (type === 'held_return' && category.toLowerCase() === 'refund') totalRefundWithdrawals += amount
-      if (category && category.toLowerCase() === 'capital') expensesCapital += amount
+      if (isCapitalTransaction(transaction)) expensesCapital += amount
     }
   }
+
+  const salaryReserveByUser = computeSalaryReserveByUser(salaryLedgerRows)
+  const totalAccruedSalary = Object.values(salaryReserveByUser).reduce((sum, v) => sum + v, 0)
 
   const actualExpensesWithoutCapital =
     totalExpensesBusiness + Math.max(totalExpensesPersonal - expensesCapital, 0)
@@ -139,6 +203,7 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
     actualExpensesWithoutCapital,
     cashOnHand,
     actualExpensesVsIncome,
+    totalAccruedSalary,
   }
 
   const userIds = members.map((member) => member.user_id)
@@ -160,7 +225,10 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
     }
   }
 
-  const contributionsByUser: Record<string, number> = {}
+  // Separate partner Capital (Equity) from out-of-pocket Reimbursable personal expenses
+  const capitalByUser: Record<string, number> = {}
+  const reimbursableByUser: Record<string, number> = {}
+
   for (const transaction of transactions) {
     const amount = Number(transaction.amount ?? 0)
     if (
@@ -168,10 +236,17 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
       typeof transaction.funded_by_user_id === 'string' &&
       transaction.type === 'expense_personal'
     ) {
-      contributionsByUser[transaction.funded_by_user_id] =
-        (contributionsByUser[transaction.funded_by_user_id] ?? 0) + amount
+      if (isCapitalTransaction(transaction)) {
+        capitalByUser[transaction.funded_by_user_id] =
+          (capitalByUser[transaction.funded_by_user_id] ?? 0) + amount
+      } else {
+        reimbursableByUser[transaction.funded_by_user_id] =
+          (reimbursableByUser[transaction.funded_by_user_id] ?? 0) + amount
+      }
     }
   }
+
+  const totalMemberCapital = Object.values(capitalByUser).reduce((sum, v) => sum + v, 0)
 
   const businessHeldByUser: Record<string, number> = {}
   for (const transaction of transactions) {
@@ -199,8 +274,11 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
       (reimbByUser[reimbursement.from_user_id] ?? 0) + Number(reimbursement.amount ?? 0)
   }
 
-  const memberBalances = members.map((member) => {
-    const contributedPersonal = contributionsByUser[member.user_id] ?? 0
+  const memberBalances: MemberBalance[] = members.map((member) => {
+    const capitalContributed = capitalByUser[member.user_id] ?? 0
+    const equitySharePct =
+      totalMemberCapital > 0 ? (capitalContributed / totalMemberCapital) * 100 : 0
+    const contributedPersonal = reimbursableByUser[member.user_id] ?? 0
     const reimbursementsPaid = reimbByUser[member.user_id] ?? 0
     const profileEntry = Array.isArray(member.profiles) ? member.profiles[0] : member.profiles
 
@@ -211,9 +289,12 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
       role: member.role ?? null,
       is_active: member.is_active ?? true,
       businessHeld: businessHeldByUser[member.user_id] ?? 0,
+      capitalContributed,
+      equitySharePct,
       contributedPersonal,
       reimbursementsPaid,
       outstandingReimbursable: Math.max(contributedPersonal - reimbursementsPaid, 0),
+      accruedSalaryBalance: salaryReserveByUser[member.user_id] ?? 0,
     }
   })
 
@@ -222,4 +303,3 @@ export async function getOrganizationStats(organizationId: string): Promise<Orga
     members: memberBalances,
   }
 }
-

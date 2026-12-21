@@ -25,6 +25,8 @@ export function MemberBalancesTable({ members, currency, organizationId }: Props
     )
   }
 
+  const showSalaryReserve = members.some((m) => m.accruedSalaryBalance > 0)
+
   return (
     <div className="overflow-x-auto rounded-xl border">
       <table className="w-full text-sm">
@@ -32,7 +34,11 @@ export function MemberBalancesTable({ members, currency, organizationId }: Props
           <tr>
             <th scope="col" className="px-3 py-2 text-left font-medium text-muted-foreground">Member</th>
             <th scope="col" className="px-3 py-2 text-right font-medium text-muted-foreground">Cash Held</th>
-            <th scope="col" className="px-3 py-2 text-right font-medium text-muted-foreground">Owed to Member</th>
+            <th scope="col" className="px-3 py-2 text-right font-medium text-muted-foreground">Capital (Share)</th>
+            <th scope="col" className="px-3 py-2 text-right font-medium text-muted-foreground">Reimbursable</th>
+            {showSalaryReserve && (
+              <th scope="col" className="px-3 py-2 text-right font-medium text-muted-foreground">Salary Reserve</th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -58,9 +64,26 @@ export function MemberBalancesTable({ members, currency, organizationId }: Props
               >
                 {formatCurrency(m.businessHeld, currency)}
               </td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                <div className="flex flex-col items-end">
+                  <span className="font-medium text-foreground">
+                    {formatCurrency(m.capitalContributed, currency)}
+                  </span>
+                  {m.capitalContributed > 0 && (
+                    <span className="text-xs text-muted-foreground">
+                      {m.equitySharePct.toFixed(1)}%
+                    </span>
+                  )}
+                </div>
+              </td>
               <td className="px-3 py-2 text-right font-semibold tabular-nums">
                 {formatCurrency(m.outstandingReimbursable, currency)}
               </td>
+              {showSalaryReserve && (
+                <td className="px-3 py-2 text-right font-medium tabular-nums text-amber-700 dark:text-amber-400">
+                  {formatCurrency(m.accruedSalaryBalance, currency)}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
