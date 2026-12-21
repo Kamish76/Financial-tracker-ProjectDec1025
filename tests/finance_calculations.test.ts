@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { getOrganizationStats } from '@/lib/finance'
+import {
+  getOrganizationStats,
+  isCapitalTransaction,
+  computeSalaryReserveByUser,
+} from '@/lib/finance'
 import { sanitizePostgrestFilter } from '@/app/(authenticated)/organizations/[id]/records/utils'
 import * as supabaseServer from '@/lib/supabase/server'
 
@@ -178,13 +182,16 @@ describe('Unit Tests: Financial Accounting Calculations & Precision', () => {
       expect(stats.totals.cashOnHand).toBe(6400) // 10000 - 3000 - 600 refund
       expect(stats.totals.actualExpensesVsIncome).toBe(5500) // 10000 - 4500
 
-      // Verification of Member Balances
+      // Verification of Member Balances (Capital is separated from Reimbursable)
       const user2 = stats.members.find((m) => m.user_id === 'user-2')
       expect(user2).toBeDefined()
-      expect(user2?.contributedPersonal).toBe(2000) // 1500 + 500
+      expect(user2?.capitalContributed).toBe(500)
+      expect(user2?.equitySharePct).toBe(100)
+      expect(user2?.contributedPersonal).toBe(1500) // excludes 500 capital
       expect(user2?.reimbursementsPaid).toBe(600)
-      expect(user2?.outstandingReimbursable).toBe(1400) // 2000 - 600
+      expect(user2?.outstandingReimbursable).toBe(900) // 1500 - 600
       expect(user2?.businessHeld).toBe(1400) // 2000 allocated - 600 returned
+      expect(user2?.accruedSalaryBalance).toBe(0)
     })
 
     it('correctly handles categories with leading/trailing whitespace in fallback', async () => {
@@ -570,6 +577,91 @@ describe('Unit Tests: Financial Accounting Calculations & Precision', () => {
       expect(top.totalExpenses).toBe(400)
       expect(top.items[0]).toEqual({ category: 'Materials', amount: 300, pct: 75 })
       expect(top.items[1]).toEqual({ category: 'Shipping', amount: 100, pct: 25 })
+    })
+  })
+
+  describe('Capital Separation & Scheduled Salary Reserve Calculations', () => {
+    it('detects capital via explicit is_capital flag or legacy Capital category', () => {
+      expect(isCapitalTransaction({ category: 'Equipment', is_capital: true })).toBe(true)
+      expect(isCapitalTransaction({ category: ' Capital ', is_capital: false })).toBe(true)
+      expect(isCapitalTransaction({ category: 'Materials', is_capital: false })).toBe(false)
+      expect(isCapitalTransaction({ category: null, is_capital: undefined })).toBe(false)
+    })
+
+    it('computes accrued salary reserves while ignoring ad-hoc and external payouts', () => {
+      const reserves = computeSalaryReserveByUser([
+        { entry_type: 'accrual', recipient_user_id: 'u1', amount: 5000 },
+        { entry_type: 'accrual', recipient_user_id: 'u1', amount: 5000 },
+        { entry_type: 'payout', recipient_user_id: 'u1', amount: 3000, applies_to_accrual: true },
+        { entry_type: 'payout', recipient_user_id: 'u1', amount: 1500, applies_to_accrual: false },
+        { entry_type: 'payout', recipient_user_id: null, amount: 500, applies_to_accrual: false },
+      ])
+
+      // 10000 accrued - 3000 claimed = 7000 (ad-hoc 1500 and external 500 do not touch reserve)
+      expect(reserves.u1).toBe(7000)
+    })
+
+    it('keeps cashOnHand unaffected by unpaid salary accruals and computes multi-partner equity shares', async () => {
+      const txs = [
+        { type: 'income', amount: 20000, category: 'Sales', funded_by_type: 'business', funded_by_user_id: 'u1', is_capital: false },
+        { type: 'expense_personal', amount: 30000, category: 'Capital', funded_by_type: 'personal', funded_by_user_id: 'u1', is_capital: true },
+        { type: 'expense_personal', amount: 10000, category: 'Filament', funded_by_type: 'personal', funded_by_user_id: 'u2', is_capital: true },
+        { type: 'expense_personal', amount: 1000, category: 'Materials', funded_by_type: 'personal', funded_by_user_id: 'u2', is_capital: false },
+      ]
+      const members = [
+        { user_id: 'u1', role: 'owner', is_active: true },
+        { user_id: 'u2', role: 'admin', is_active: true },
+      ]
+      const salaryLedger = [
+        { entry_type: 'accrual', recipient_user_id: 'u1', amount: 4000, applies_to_accrual: false },
+      ]
+
+      vi.spyOn(supabaseServer, 'createAdminClient').mockImplementation(() => {
+        return {
+          rpc: async (fn: string) => {
+            if (fn === 'get_organization_financial_totals') {
+              return { data: null, error: { message: 'fallback' } }
+            }
+            if (fn === 'get_org_member_emails') {
+              return { data: [], error: null }
+            }
+            return { data: null, error: null }
+          },
+          from: (table: string) => {
+            const qb = {
+              select: () => qb,
+              eq: () => qb,
+              limit: () => qb,
+              then: (resolve: (val: unknown) => unknown) => {
+                if (table === 'transactions') return resolve({ data: txs, error: null })
+                if (table === 'organization_members') return resolve({ data: members, error: null })
+                if (table === 'salary_ledger') return resolve({ data: salaryLedger, error: null })
+                return resolve({ data: [], error: null })
+              },
+            }
+            return qb
+          },
+        } as unknown as ReturnType<typeof supabaseServer.createAdminClient>
+      })
+
+      const stats = await getOrganizationStats('org-1')
+
+      // Cash on hand is untouched by unpaid salary accrual
+      expect(stats.totals.cashOnHand).toBe(20000)
+      expect(stats.totals.totalAccruedSalary).toBe(4000)
+      expect(stats.totals.expensesCapital).toBe(40000)
+
+      const u1 = stats.members.find((m) => m.user_id === 'u1')
+      const u2 = stats.members.find((m) => m.user_id === 'u2')
+      expect(u1?.capitalContributed).toBe(30000)
+      expect(u1?.equitySharePct).toBeCloseTo(75, 4)
+      expect(u1?.outstandingReimbursable).toBe(0)
+      expect(u1?.accruedSalaryBalance).toBe(4000)
+
+      expect(u2?.capitalContributed).toBe(10000)
+      expect(u2?.equitySharePct).toBeCloseTo(25, 4)
+      expect(u2?.outstandingReimbursable).toBe(1000)
+      expect(u2?.accruedSalaryBalance).toBe(0)
     })
   })
 })

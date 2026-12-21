@@ -64,11 +64,12 @@ export async function GET(request: NextRequest) {
     // Initialize Supabase client with service role for admin access
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
-    // Query database to keep it active and purge expired account deletion requests (Phase 2)
-    const [orgsResult, transactionsResult, purgeResult] = await Promise.all([
+    // Query database to keep it active, purge expired account deletions, and accrue due monthly salaries
+    const [orgsResult, transactionsResult, purgeResult, salaryAccrualResult] = await Promise.all([
       supabase.from('organizations').select('id', { count: 'exact', head: true }),
       supabase.from('transactions').select('id', { count: 'exact', head: true }),
       supabase.rpc('process_due_account_deletions'),
+      supabase.rpc('process_due_salary_accruals'),
     ]);
 
     if (orgsResult.error) {
@@ -80,10 +81,14 @@ export async function GET(request: NextRequest) {
     if (purgeResult.error) {
       throw new Error(`process_due_account_deletions RPC failed: ${purgeResult.error.message}`);
     }
+    if (salaryAccrualResult.error) {
+      console.warn('process_due_salary_accruals RPC skipped/failed:', salaryAccrualResult.error.message);
+    }
 
     const organizationCount = orgsResult.count || 0;
     const transactionCount = transactionsResult.count || 0;
     const purgedAccountsCount = purgeResult.data?.[0]?.deleted_count ?? 0;
+    const accruedSalariesCount = salaryAccrualResult.data?.[0]?.accrued_count ?? 0;
     const responseTime = Date.now() - startTime;
 
     // Log execution to audit table
@@ -112,6 +117,7 @@ export async function GET(request: NextRequest) {
         organizations: organizationCount,
         transactions: transactionCount,
         purgedAccounts: purgedAccountsCount,
+        accruedSalaries: accruedSalariesCount,
         responseTimeMs: responseTime
       },
       message: 'Database keep-alive successful'

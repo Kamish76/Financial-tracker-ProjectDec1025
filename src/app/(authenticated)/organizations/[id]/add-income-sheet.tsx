@@ -4,18 +4,23 @@ import { useState } from 'react'
 import { PlusCircle } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import type { MirrorWalletContext } from '@/lib/wallet-types'
 import { OrgTransactionModal } from './org-transaction-modal'
 
 type AddIncomeSheetProps = {
   organizationId: string
   organizationDescription?: string | null
   currency?: string
+  initialCategories?: { income: string[]; expense: string[] }
+  initialMirrorContext?: MirrorWalletContext | null
 }
 
 export function AddIncomeSheet({
   organizationId,
   organizationDescription,
   currency,
+  initialCategories,
+  initialMirrorContext,
 }: AddIncomeSheetProps) {
   const [open, setOpen] = useState(false)
 
@@ -39,6 +44,8 @@ export function AddIncomeSheet({
         organizationDescription={organizationDescription}
         currency={currency}
         initialTab="income"
+        initialCategories={initialCategories}
+        initialMirrorContext={initialMirrorContext}
       />
     </>
   )

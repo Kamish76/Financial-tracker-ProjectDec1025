@@ -1,6 +1,6 @@
 import { cache } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight } from 'lucide-react'
+import { ArrowLeftRight, ListPlus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -8,7 +8,8 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { getOrganizationStats } from '@/lib/finance'
 import type { ClientTransaction } from '@/lib/finance-client'
 import { formatCurrency } from '@/lib/utils'
-import { getAccountsWithBalances } from '@/lib/wallet-accounts'
+import { getAccountsWithBalances, getUserMirrorableWalletAccounts } from '@/lib/wallet-accounts'
+import { getOrganizationCategoriesByType } from '@/lib/categories'
 import type { AccountWithBalance } from '@/lib/wallet-types'
 import { StatsCards } from '@/components/stats-cards'
 import { MemberBalancesTable } from '@/components/member-balances-table'
@@ -16,6 +17,10 @@ import { WalletFab } from '@/components/wallet/wallet-fab'
 import { WalletTotalBalanceCard } from '@/components/wallet/wallet-total-balance-card'
 import { DashboardClientWrapper } from './dashboard-client-wrapper'
 import { RecentActivityActions } from './recent-activity-actions'
+import { AddIncomeSheet } from './add-income-sheet'
+import { AddExpenseSheet } from './add-expense-sheet'
+import { RefundSheet } from './refund-sheet'
+import { PaySalarySheet } from './pay-salary-sheet'
 
 const getCachedWalletAccounts = cache((orgId: string) => getAccountsWithBalances(orgId, false))
 const getCachedAllWalletAccounts = cache((orgId: string) => getAccountsWithBalances(orgId, true))
@@ -92,7 +97,14 @@ export async function OverviewStatsSection({
     0
   )
 
-  return <StatsCards totals={stats.totals} currency={currency} totalOwedToMembers={totalOwedToMembers} />
+  return (
+    <StatsCards
+      totals={stats.totals}
+      currency={currency}
+      totalOwedToMembers={totalOwedToMembers}
+      totalAccruedSalary={stats.totals.totalAccruedSalary}
+    />
+  )
 }
 
 export async function PeriodSummarySection({
@@ -160,7 +172,7 @@ export async function MemberBalancesSection({
     <Card>
       <CardHeader>
         <CardTitle>Member balances</CardTitle>
-        <CardDescription>Business funds held and outstanding personal contributions.</CardDescription>
+        <CardDescription>Business funds held, partner capital shares, and reimbursable balances.</CardDescription>
       </CardHeader>
       <CardContent>
         <MemberBalancesTable members={stats.members} currency={currency} organizationId={organizationId} />
@@ -344,4 +356,66 @@ export async function WalletFabSection({
 }) {
   const accounts = await getCachedWalletAccounts(organizationId)
   return <WalletFab organizationId={organizationId} accounts={accounts} currency={currency} />
+}
+
+export async function QuickActionsButtonsSection({
+  organizationId,
+  organizationDescription,
+  currency,
+}: {
+  organizationId: string
+  organizationDescription?: string | null
+  currency?: string
+}) {
+  const [categoriesResult, initialMirrorContext] = await Promise.all([
+    getOrganizationCategoriesByType(organizationId).catch(() => null),
+    getUserMirrorableWalletAccounts(organizationId).catch(() => null),
+  ])
+
+  const initialCategories = categoriesResult
+    ? {
+        income: categoriesResult.income.map((c) => c.display_name || c.normalized_name),
+        expense: categoriesResult.expense.map((c) => c.display_name || c.normalized_name),
+      }
+    : undefined
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <AddIncomeSheet
+        organizationId={organizationId}
+        organizationDescription={organizationDescription}
+        currency={currency}
+        initialCategories={initialCategories}
+        initialMirrorContext={initialMirrorContext}
+      />
+      <AddExpenseSheet
+        organizationId={organizationId}
+        organizationDescription={organizationDescription}
+        currency={currency}
+        initialCategories={initialCategories}
+        initialMirrorContext={initialMirrorContext}
+      />
+      <RefundSheet
+        organizationId={organizationId}
+        currency={currency}
+        initialCategories={initialCategories}
+        initialMirrorContext={initialMirrorContext}
+      />
+      <PaySalarySheet
+        organizationId={organizationId}
+        currency={currency}
+      />
+      <Button
+        asChild
+        variant="outline"
+        className="w-full justify-start gap-2"
+        aria-label="Bulk import or itemize bill"
+      >
+        <Link href={`/organizations/${organizationId}/bulk-import`}>
+          <ListPlus className="h-4 w-4" />
+          Bulk Import / Itemize Bill
+        </Link>
+      </Button>
+    </div>
+  )
 }
