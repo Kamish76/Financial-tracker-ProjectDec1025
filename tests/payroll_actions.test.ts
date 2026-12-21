@@ -17,6 +17,7 @@ describe('Payroll Server Actions', () => {
 
   it('rejects salary payout when user lacks owner/admin permission', async () => {
     vi.spyOn(guards, 'authorizeOrgAction').mockResolvedValue({
+      ok: false,
       error: "You don't have permission to record salary payouts",
     })
 
@@ -28,11 +29,12 @@ describe('Payroll Server Actions', () => {
       occurredAt: '2026-12-21T12:00:00Z',
     })
 
-    expect(res).toEqual({ error: "You don't have permission to record salary payouts" })
+    expect(res).toMatchObject({ error: "You don't have permission to record salary payouts" })
   })
 
   it('rejects cross-organization recipientUserId before invoking RPC', async () => {
     vi.spyOn(guards, 'authorizeOrgAction').mockResolvedValue({
+      ok: true,
       user: { id: 'owner-1' } as never,
       membership: { role: 'owner' } as never,
     })
@@ -64,6 +66,7 @@ describe('Payroll Server Actions', () => {
 
   it('records external one-off hire payout with applies_to_accrual forced false', async () => {
     vi.spyOn(guards, 'authorizeOrgAction').mockResolvedValue({
+      ok: true,
       user: { id: 'owner-1' } as never,
       membership: { role: 'owner' } as never,
     })
@@ -103,6 +106,7 @@ describe('Payroll Server Actions', () => {
 
   it('rejects cross-organization memberUserId in upsertSalarySchedule', async () => {
     vi.spyOn(guards, 'authorizeOrgAction').mockResolvedValue({
+      ok: true,
       user: { id: 'owner-1' } as never,
       membership: { role: 'owner' } as never,
     })
@@ -133,6 +137,7 @@ describe('Payroll Server Actions', () => {
 
   it('marks current month as skipped when creating a new schedule on or after its pay day', async () => {
     vi.spyOn(guards, 'authorizeOrgAction').mockResolvedValue({
+      ok: true,
       user: { id: 'owner-1' } as never,
       membership: { role: 'owner' } as never,
     })
