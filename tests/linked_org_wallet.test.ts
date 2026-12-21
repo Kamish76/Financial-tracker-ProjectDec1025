@@ -724,6 +724,100 @@ describe('Organization ↔ Personal Wallet Sub-Account Auto-Mirror', () => {
     expect(queriedTables).toEqual(['wallet_accounts'])
   })
 
+  it('getUserMirrorableWalletAccounts returns usage-sorted accounts without redundant auth or wallet_accounts queries', async () => {
+    const authSpy = vi.spyOn(guards, 'requireOrgMembership').mockResolvedValue({
+      user: { id: userId } as User,
+      membership: { organizationId: orgId, userId, role: 'owner', isActive: true },
+    })
+    const queriedTables: string[] = []
+    vi.spyOn(supabaseServer, 'createAdminClient').mockImplementation(() => {
+      const makeBuilder = (table: string) => {
+        queriedTables.push(table)
+        const builder: Record<string, unknown> = {
+          select: () => builder,
+          eq: () => builder,
+          or: () => builder,
+          limit: () => builder,
+          maybeSingle: () =>
+            Promise.resolve({
+              data: table === 'organizations' ? { name: 'My Personal Wallet' } : null,
+              error: null,
+            }),
+          then: (resolve: (v: unknown) => unknown) => {
+            if (table === 'wallet_accounts') {
+              return resolve({
+                data: [
+                  {
+                    id: 'acc-cash',
+                    organization_id: walletOrgId,
+                    name: 'Cash',
+                    starting_value: 1000,
+                    is_active: true,
+                    linked_org_id: null,
+                    linked_org_balance: null,
+                    created_at: '2026-01-01T00:00:00Z',
+                    updated_at: '2026-01-01T00:00:00Z',
+                  },
+                  {
+                    id: mayaAccountId,
+                    organization_id: walletOrgId,
+                    name: 'Maya',
+                    starting_value: 500,
+                    is_active: true,
+                    linked_org_id: null,
+                    linked_org_balance: null,
+                    created_at: '2026-01-02T00:00:00Z',
+                    updated_at: '2026-01-02T00:00:00Z',
+                  },
+                  {
+                    id: 'acc-linked',
+                    organization_id: walletOrgId,
+                    name: 'Org Holding',
+                    starting_value: 0,
+                    is_active: true,
+                    linked_org_id: orgId,
+                    linked_org_balance: -200,
+                    created_at: '2026-01-03T00:00:00Z',
+                    updated_at: '2026-01-03T00:00:00Z',
+                  },
+                ],
+                error: null,
+              })
+            }
+            if (table === 'transactions') {
+              return resolve({
+                data: [
+                  { id: 't1', account_id: mayaAccountId, transfer_to_account_id: null, type: 'income', amount: 300 },
+                  { id: 't2', account_id: mayaAccountId, transfer_to_account_id: null, type: 'expense_personal', amount: 50 },
+                  { id: 't3', account_id: 'acc-cash', transfer_to_account_id: null, type: 'income', amount: 200 },
+                ],
+                error: null,
+              })
+            }
+            return resolve({ data: [], error: null })
+          },
+        }
+        return builder
+      }
+      return { from: makeBuilder } as unknown as ReturnType<typeof supabaseServer.createAdminClient>
+    })
+
+    const ctx = await getUserMirrorableWalletAccounts(orgId)
+    expect(authSpy).toHaveBeenCalledTimes(1)
+    expect(queriedTables.filter((t) => t === 'wallet_accounts')).toHaveLength(1)
+    expect(queriedTables).toEqual(['wallet_accounts', 'transactions', 'organizations'])
+    expect(ctx).toEqual({
+      walletOrgId,
+      walletOrgName: 'My Personal Wallet',
+      linkedAccountId: 'acc-linked',
+      linkedAccountName: 'Org Holding',
+      accounts: [
+        { id: mayaAccountId, name: 'Maya', current_balance: 750 },
+        { id: 'acc-cash', name: 'Cash', current_balance: 1200 },
+      ],
+    })
+  })
+
   it('rejects mirrorWalletAccountId for personal expense, personal-funded income, and other-member income', async () => {
     const capturedInserts: Record<string, unknown>[] = []
     mockAutoMirrorSupabase(capturedInserts)

@@ -156,28 +156,17 @@ export async function getWalletAccounts(
   })
 }
 
-export async function getAccountsWithBalances(
-  organizationId: string,
-  includeArchived = false
-): Promise<AccountWithBalance[]> {
-  await requireOrgMembership(organizationId)
-  const accounts = await getWalletAccounts(organizationId, includeArchived)
-  if (accounts.length === 0) return []
+type BalanceTxRow = {
+  account_id: string | null
+  transfer_to_account_id: string | null
+  type: string | null
+  amount: number | string | null
+}
 
-  const adminClient = createAdminClient()
-  const { data: transactions, error } = await adminClient
-    .from('transactions')
-    .select('id, account_id, transfer_to_account_id, type, amount')
-    .eq('organization_id', organizationId)
-    .or('account_id.not.is.null,transfer_to_account_id.not.is.null')
-    .limit(10000)
-
-  if (error) {
-    console.error('[getAccountsWithBalances] Error fetching transactions:', error.message)
-  }
-
-  const txList = transactions || []
-
+function computeAccountBalances(
+  accounts: WalletAccount[],
+  txList: BalanceTxRow[]
+): AccountWithBalance[] {
   const accountsWithBalances = accounts.map((acc) => {
     let current_balance = acc.starting_value
     let transaction_count = 0
@@ -215,6 +204,29 @@ export async function getAccountsWithBalances(
   return sortAccountsByUsage(accountsWithBalances)
 }
 
+export async function getAccountsWithBalances(
+  organizationId: string,
+  includeArchived = false
+): Promise<AccountWithBalance[]> {
+  await requireOrgMembership(organizationId)
+  const accounts = await getWalletAccounts(organizationId, includeArchived)
+  if (accounts.length === 0) return []
+
+  const adminClient = createAdminClient()
+  const { data: transactions, error } = await adminClient
+    .from('transactions')
+    .select('id, account_id, transfer_to_account_id, type, amount')
+    .eq('organization_id', organizationId)
+    .or('account_id.not.is.null,transfer_to_account_id.not.is.null')
+    .limit(10000)
+
+  if (error) {
+    console.error('[getAccountsWithBalances] Error fetching transactions:', error.message)
+  }
+
+  return computeAccountBalances(accounts, (transactions || []) as BalanceTxRow[])
+}
+
 export async function getUserMirrorableWalletAccounts(
   organizationId: string
 ): Promise<MirrorWalletContext | null> {
@@ -228,7 +240,7 @@ export async function getUserMirrorableWalletAccounts(
   const adminClient = createAdminClient()
   const { data: activeWalletAccounts, error: accountsError } = await adminClient
     .from('wallet_accounts')
-    .select('id, linked_org_id')
+    .select('id, organization_id, name, starting_value, is_active, linked_org_id, linked_org_balance, created_at, updated_at')
     .eq('organization_id', walletOrgId)
     .eq('is_active', true)
 
@@ -236,42 +248,55 @@ export async function getUserMirrorableWalletAccounts(
     return null
   }
 
-  const hasLinkedOrg = activeWalletAccounts.some((acc) => acc.linked_org_id === organizationId)
-  const hasUnlinkedAccounts = activeWalletAccounts.some((acc) => !acc.linked_org_id)
-  if (!hasLinkedOrg || !hasUnlinkedAccounts) {
+  const rows = activeWalletAccounts as Record<string, unknown>[]
+  const linkedRow = rows.find((acc) => String(acc.linked_org_id ?? '') === organizationId)
+  const unlinkedRows = rows.filter((acc) => !acc.linked_org_id)
+  if (!linkedRow || unlinkedRows.length === 0) {
     return null
   }
 
-  const [walletAccounts, { data: walletOrg }] = await Promise.all([
-    getAccountsWithBalances(walletOrgId, false),
+  const [{ data: transactions, error: txError }, { data: walletOrg }] = await Promise.all([
+    adminClient
+      .from('transactions')
+      .select('id, account_id, transfer_to_account_id, type, amount')
+      .eq('organization_id', walletOrgId)
+      .or('account_id.not.is.null,transfer_to_account_id.not.is.null')
+      .limit(10000),
     adminClient.from('organizations').select('name').eq('id', walletOrgId).maybeSingle(),
   ])
 
-  const linkedAccount = walletAccounts.find(
-    (acc) => acc.is_active && acc.linked_org_id === organizationId
+  if (txError) {
+    console.error('[getUserMirrorableWalletAccounts] Error fetching transactions:', txError.message)
+  }
+
+  const mappedUnlinked: WalletAccount[] = unlinkedRows.map((row) => ({
+    id: String(row.id ?? ''),
+    organization_id: String(row.organization_id ?? walletOrgId),
+    name: String(row.name ?? ''),
+    starting_value: Number(row.starting_value ?? 0),
+    is_active: Boolean(row.is_active ?? true),
+    linked_org_id: null,
+    linked_org_balance: null,
+    linked_org_name: null,
+    created_at: String(row.created_at ?? ''),
+    updated_at: String(row.updated_at ?? ''),
+  }))
+
+  const sortedUnlinked = computeAccountBalances(
+    mappedUnlinked,
+    (transactions || []) as BalanceTxRow[]
   )
-  if (!linkedAccount) {
-    return null
-  }
-
-  const unlinkedAccounts = walletAccounts
-    .filter((acc) => acc.is_active && !acc.linked_org_id)
-    .map((acc) => ({
-      id: acc.id,
-      name: acc.name,
-      current_balance: acc.current_balance,
-    }))
-
-  if (unlinkedAccounts.length === 0) {
-    return null
-  }
 
   return {
     walletOrgId,
     walletOrgName: walletOrg?.name || 'Personal Wallet',
-    linkedAccountId: linkedAccount.id,
-    linkedAccountName: linkedAccount.name,
-    accounts: unlinkedAccounts,
+    linkedAccountId: String(linkedRow.id ?? ''),
+    linkedAccountName: String(linkedRow.name ?? ''),
+    accounts: sortedUnlinked.map((acc) => ({
+      id: acc.id,
+      name: acc.name,
+      current_balance: acc.current_balance,
+    })),
   }
 }
 

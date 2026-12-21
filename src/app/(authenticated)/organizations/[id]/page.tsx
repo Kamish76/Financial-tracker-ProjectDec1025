@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, ListPlus, Lock, ScrollText } from 'lucide-react'
+import { ArrowLeftRight, Lock, ScrollText } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -8,15 +8,13 @@ import { CardSkeleton, RecentActivitySkeleton } from '@/components/page-skeleton
 import { createAdminClient } from '@/lib/supabase/server'
 import { requireOrgMembership } from '@/lib/auth/guards'
 import { isWalletOrganization } from '@/lib/wallet'
-import { AddIncomeSheet } from './add-income-sheet'
-import { AddExpenseSheet } from './add-expense-sheet'
-import { RefundSheet } from './refund-sheet'
 import { CustomizableDashboard, type DashboardSection } from './customizable-dashboard'
 import { WalletQuickActions } from './wallet-quick-actions'
 import {
   MemberBalancesSection,
   OverviewStatsSection,
   PeriodSummarySection,
+  QuickActionsButtonsSection,
   RecentActivitySection,
   WalletFabSection,
 } from './dashboard-sections'
@@ -80,30 +78,22 @@ export default async function OrganizationFinancePage({ params }: PageProps) {
       </CardHeader>
       <CardContent>
         {canManage ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <AddIncomeSheet
+          <Suspense
+            fallback={
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="h-10 rounded-md bg-muted/50 animate-pulse" />
+                <div className="h-10 rounded-md bg-muted/50 animate-pulse" />
+                <div className="h-10 rounded-md bg-muted/50 animate-pulse" />
+                <div className="h-10 rounded-md bg-muted/50 animate-pulse" />
+              </div>
+            }
+          >
+            <QuickActionsButtonsSection
               organizationId={id}
               organizationDescription={organization?.description}
               currency={organization?.currency}
             />
-            <AddExpenseSheet
-              organizationId={id}
-              organizationDescription={organization?.description}
-              currency={organization?.currency}
-            />
-            <RefundSheet organizationId={id} currency={organization?.currency} />
-            <Button
-              asChild
-              variant="outline"
-              className="w-full justify-start gap-2"
-              aria-label="Bulk import or itemize bill"
-            >
-              <Link href={`/organizations/${id}/bulk-import`}>
-                <ListPlus className="h-4 w-4" />
-                Bulk Import / Itemize Bill
-              </Link>
-            </Button>
-          </div>
+          </Suspense>
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border/70 bg-muted/40 p-4">
             <div className="flex items-start gap-2.5 text-sm text-muted-foreground">

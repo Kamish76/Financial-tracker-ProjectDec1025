@@ -118,6 +118,8 @@ export function AddTransactionModal({
   )
   const [category, setCategory] = useState<string>('Food & Dining')
   const [customCategoryInput, setCustomCategoryInput] = useState<string>('')
+  const hasUserSelectedCategoryRef = useRef<boolean>(false)
+  const activeTabRef = useRef<TabType>(activeTab)
   const [orgCategories, setOrgCategories] = useState<{
     income: string[]
     expense: string[]
@@ -127,6 +129,11 @@ export function AddTransactionModal({
   })
 
   useEffect(() => {
+    activeTabRef.current = activeTab
+    hasUserSelectedCategoryRef.current = false
+  }, [activeTab])
+
+  useEffect(() => {
     if (!isOpen || !organizationId) return
     let isMounted = true
     getOrganizationCategoriesByType(organizationId)
@@ -134,10 +141,21 @@ export function AddTransactionModal({
         if (!isMounted) return
         const incomeNames = res.income.map((c) => c.display_name || c.normalized_name)
         const expenseNames = res.expense.map((c) => c.display_name || c.normalized_name)
-        setOrgCategories({
+        const nextCategories = {
           income: incomeNames.length > 0 ? incomeNames : DEFAULT_INCOME_CATEGORIES,
           expense: expenseNames.length > 0 ? expenseNames : DEFAULT_EXPENSE_CATEGORIES,
-        })
+        }
+        setOrgCategories(nextCategories)
+        const tab = activeTabRef.current
+        if (tab === 'income') {
+          setCategory((prev) =>
+            !hasUserSelectedCategoryRef.current ? nextCategories.income[0] || 'Salary' : prev
+          )
+        } else if (tab === 'expense') {
+          setCategory((prev) =>
+            !hasUserSelectedCategoryRef.current ? nextCategories.expense[0] || 'Food & Dining' : prev
+          )
+        }
       })
       .catch(() => {})
     return () => {
@@ -149,15 +167,13 @@ export function AddTransactionModal({
     return activeTab === 'income' ? orgCategories.income : orgCategories.expense
   }, [activeTab, orgCategories])
 
-  // Adjust category if current category is not in the active category list
+  // Reset category to the top most-used category when switching tabs
   const [prevTab, setPrevTab] = useState(activeTab)
-  const [prevOrgCategories, setPrevOrgCategories] = useState(orgCategories)
-  if (prevTab !== activeTab || prevOrgCategories !== orgCategories) {
+  if (prevTab !== activeTab) {
     setPrevTab(activeTab)
-    setPrevOrgCategories(orgCategories)
-    if (activeTab === 'income' && !orgCategories.income.includes(category)) {
+    if (activeTab === 'income') {
       setCategory(orgCategories.income[0] || 'Salary')
-    } else if (activeTab === 'expense' && !orgCategories.expense.includes(category)) {
+    } else if (activeTab === 'expense') {
       setCategory(orgCategories.expense[0] || 'Food & Dining')
     }
   }
@@ -187,6 +203,7 @@ export function AddTransactionModal({
   /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
   useEffect(() => {
     if (isOpen) {
+      hasUserSelectedCategoryRef.current = false
       setDisplayExpr('0')
       setNotes('')
       setError(null)
@@ -492,6 +509,7 @@ export function AddTransactionModal({
   const addCustomCategory = () => {
     const trimmed = customCategoryInput.trim()
     if (!trimmed) return
+    hasUserSelectedCategoryRef.current = true
     setCategory(trimmed)
     setCustomCategoryInput('')
     setCategoryMenuOpen(false)
@@ -754,6 +772,7 @@ export function AddTransactionModal({
                       <DropdownMenuItem
                         key={cat}
                         onSelect={() => {
+                          hasUserSelectedCategoryRef.current = true
                           setCategory(cat)
                           setCategoryMenuOpen(false)
                         }}
