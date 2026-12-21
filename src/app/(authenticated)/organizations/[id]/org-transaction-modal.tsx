@@ -65,7 +65,35 @@ type OrgTransactionModalProps = {
   organizationDescription?: string | null
   currency?: string
   initialTab?: OrgTransactionTab
+  initialCategories?: {
+    income: string[]
+    expense: string[]
+  }
+  initialMirrorContext?: MirrorWalletContext | null
   onTransactionAdded?: () => void
+}
+
+function resolveCategories(initial?: { income: string[]; expense: string[] }) {
+  return {
+    income: initial?.income && initial.income.length > 0 ? initial.income : DEFAULT_INCOME_CATEGORIES,
+    expense: initial?.expense && initial.expense.length > 0 ? initial.expense : DEFAULT_EXPENSE_CATEGORIES,
+  }
+}
+
+function readStoredMirrorAccountId(
+  organizationId: string,
+  ctx: MirrorWalletContext | null
+): string {
+  if (!ctx) return ''
+  try {
+    const stored = localStorage.getItem(`org_mirror_wallet_${organizationId}`)
+    if (stored && ctx.accounts.some((acc) => acc.id === stored)) {
+      return stored
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return ''
 }
 
 export function OrgTransactionModal({
@@ -75,32 +103,40 @@ export function OrgTransactionModal({
   organizationDescription,
   currency,
   initialTab = 'expense',
+  initialCategories,
+  initialMirrorContext,
   onTransactionAdded,
 }: OrgTransactionModalProps) {
   const router = useRouter()
   const modalRef = useRef<HTMLDivElement>(null)
   const previousFocusedElementRef = useRef<HTMLElement | null>(null)
+  const hasUserSelectedCategoryRef = useRef<boolean>(false)
   const isWallet = isWalletOrganization(organizationDescription)
 
   const [activeTab, setActiveTab] = useState<OrgTransactionTab>(initialTab)
+  const activeTabRef = useRef<OrgTransactionTab>(activeTab)
   const [fundedByType, setFundedByType] = useState<'business' | 'personal'>('business')
   const [fundedByUserId, setFundedByUserId] = useState<string | null>(null)
   const [expenseType, setExpenseType] = useState<'business' | 'personal'>(
     isWallet ? 'personal' : 'business'
   )
 
-  const [category, setCategory] = useState<string>('Food & Dining')
-  const [customCategoryInput, setCustomCategoryInput] = useState<string>('')
   const [orgCategories, setOrgCategories] = useState<{
     income: string[]
     expense: string[]
-  }>({
-    income: DEFAULT_INCOME_CATEGORIES,
-    expense: DEFAULT_EXPENSE_CATEGORIES,
+  }>(() => resolveCategories(initialCategories))
+  const [category, setCategory] = useState<string>(() => {
+    const resolved = resolveCategories(initialCategories)
+    return initialTab === 'income'
+      ? resolved.income[0] || 'Salary'
+      : resolved.expense[0] || 'Food & Dining'
   })
+  const [customCategoryInput, setCustomCategoryInput] = useState<string>('')
 
   const [categoryMenuOpen, setCategoryMenuOpen] = useState<boolean>(false)
-  const [mirrorContext, setMirrorContext] = useState<MirrorWalletContext | null>(null)
+  const [mirrorContext, setMirrorContext] = useState<MirrorWalletContext | null>(
+    () => initialMirrorContext ?? null
+  )
   const [mirrorWalletAccountId, setMirrorWalletAccountId] = useState<string>('')
   const [manageCategoriesOpen, setManageCategoriesOpen] = useState<boolean>(false)
   const [notes, setNotes] = useState<string>('')
@@ -149,22 +185,72 @@ export function OrgTransactionModal({
     }
   }, [isOpen])
 
+  useEffect(() => {
+    activeTabRef.current = activeTab
+  }, [activeTab])
+
+  // Sync server-prefetched props when router.refresh() updates them while modal is closed
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!isOpen && initialCategories) {
+      setOrgCategories(resolveCategories(initialCategories))
+    }
+  }, [isOpen, initialCategories])
+
+  useEffect(() => {
+    if (!isOpen && initialMirrorContext !== undefined) {
+      setMirrorContext(initialMirrorContext)
+    }
+  }, [isOpen, initialMirrorContext])
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  const applyFetchedCategories = useCallback(
+    (
+      res: {
+        income: Array<{ display_name?: string; normalized_name: string }>
+        expense: Array<{ display_name?: string; normalized_name: string }>
+      },
+      fallbackIfMissing = false
+    ) => {
+      const incomeNames = res.income.map((c) => c.display_name || c.normalized_name)
+      const expenseNames = res.expense.map((c) => c.display_name || c.normalized_name)
+      const nextCategories = {
+        income: incomeNames.length > 0 ? incomeNames : DEFAULT_INCOME_CATEGORIES,
+        expense: expenseNames.length > 0 ? expenseNames : DEFAULT_EXPENSE_CATEGORIES,
+      }
+      setOrgCategories(nextCategories)
+
+      const tab = activeTabRef.current
+      if (tab === 'income') {
+        setCategory((prev) =>
+          !hasUserSelectedCategoryRef.current ||
+          (fallbackIfMissing && !nextCategories.income.includes(prev))
+            ? nextCategories.income[0] || 'Salary'
+            : prev
+        )
+      } else if (tab === 'expense') {
+        setCategory((prev) =>
+          !hasUserSelectedCategoryRef.current ||
+          (fallbackIfMissing && !nextCategories.expense.includes(prev))
+            ? nextCategories.expense[0] || 'Food & Dining'
+            : prev
+        )
+      }
+    },
+    []
+  )
+
   const refreshCategories = useCallback(async () => {
     if (!organizationId) return
     try {
       const res = await getOrganizationCategoriesByType(organizationId)
-      const incomeNames = res.income.map((c) => c.display_name || c.normalized_name)
-      const expenseNames = res.expense.map((c) => c.display_name || c.normalized_name)
-      setOrgCategories({
-        income: incomeNames.length > 0 ? incomeNames : DEFAULT_INCOME_CATEGORIES,
-        expense: expenseNames.length > 0 ? expenseNames : DEFAULT_EXPENSE_CATEGORIES,
-      })
+      applyFetchedCategories(res, true)
     } catch {
       // Ignore transient fetch errors
     }
-  }, [organizationId])
+  }, [organizationId, applyFetchedCategories])
 
-  // Load current user, organization categories, and optional wallet mirror targets when modal opens
+  // Refresh current user, organization categories, and optional wallet mirror targets when modal opens
   useEffect(() => {
     if (!isOpen || !organizationId) return
     let isMounted = true
@@ -178,12 +264,7 @@ export function OrgTransactionModal({
     getOrganizationCategoriesByType(organizationId)
       .then((res) => {
         if (!isMounted) return
-        const incomeNames = res.income.map((c) => c.display_name || c.normalized_name)
-        const expenseNames = res.expense.map((c) => c.display_name || c.normalized_name)
-        setOrgCategories({
-          income: incomeNames.length > 0 ? incomeNames : DEFAULT_INCOME_CATEGORIES,
-          expense: expenseNames.length > 0 ? expenseNames : DEFAULT_EXPENSE_CATEGORIES,
-        })
+        applyFetchedCategories(res)
       })
       .catch(() => {})
 
@@ -192,16 +273,11 @@ export function OrgTransactionModal({
         .then((ctx) => {
           if (!isMounted) return
           setMirrorContext(ctx)
-          if (ctx) {
-            try {
-              const stored = localStorage.getItem(`org_mirror_wallet_${organizationId}`)
-              if (stored && ctx.accounts.some((acc) => acc.id === stored)) {
-                setMirrorWalletAccountId(stored)
-              }
-            } catch {
-              // Ignore storage access errors
-            }
-          }
+          setMirrorWalletAccountId((prev) => {
+            if (!ctx) return ''
+            if (prev && ctx.accounts.some((acc) => acc.id === prev)) return prev
+            return readStoredMirrorAccountId(organizationId, ctx)
+          })
         })
         .catch(() => {})
     }
@@ -209,7 +285,7 @@ export function OrgTransactionModal({
     return () => {
       isMounted = false
     }
-  }, [isOpen, organizationId, isWallet])
+  }, [isOpen, organizationId, isWallet, applyFetchedCategories])
 
   useEffect(() => {
     if (!error) return
@@ -217,14 +293,11 @@ export function OrgTransactionModal({
     return () => clearTimeout(timer)
   }, [error])
 
-  // Reset form when modal opens or closes
+  // Reset form when modal opens
   /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
   useEffect(() => {
-    if (!isOpen) {
-      setMirrorWalletAccountId('')
-      setMirrorContext(null)
-      return
-    }
+    if (!isOpen) return
+    hasUserSelectedCategoryRef.current = false
     setDisplayExpr('0')
     setNotes('')
     setError(null)
@@ -235,14 +308,16 @@ export function OrgTransactionModal({
     setExpenseType(isWallet ? 'personal' : 'business')
     const tab = isWallet && initialTab === 'refund' ? 'expense' : initialTab
     setActiveTab(tab)
+    activeTabRef.current = tab
     if (tab === 'income') {
       setCategory(orgCategories.income[0] || 'Salary')
     } else if (tab === 'expense') {
       setCategory(orgCategories.expense[0] || 'Food & Dining')
     }
+    setMirrorWalletAccountId(readStoredMirrorAccountId(organizationId, mirrorContext))
     setTxDate(formatLocalDateInput(new Date().toISOString()))
     setTxTime(new Date().toTimeString().split(' ')[0].substring(0, 5))
-  }, [isOpen, initialTab, isWallet])
+  }, [isOpen, initialTab, isWallet, organizationId])
   /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
 
   const currentCategoriesList = useMemo(() => {
@@ -276,12 +351,14 @@ export function OrgTransactionModal({
   }
 
   const switchTab = (nextTab: OrgTransactionTab) => {
+    hasUserSelectedCategoryRef.current = false
+    activeTabRef.current = nextTab
     setActiveTab(nextTab)
     setError(null)
     setCategoryMenuOpen(false)
-    if (nextTab === 'income' && !orgCategories.income.includes(category)) {
+    if (nextTab === 'income') {
       setCategory(orgCategories.income[0] || 'Salary')
-    } else if (nextTab === 'expense' && !orgCategories.expense.includes(category)) {
+    } else if (nextTab === 'expense') {
       setCategory(orgCategories.expense[0] || 'Food & Dining')
     }
   }
@@ -576,6 +653,7 @@ export function OrgTransactionModal({
   const addCustomCategory = () => {
     const trimmed = customCategoryInput.trim()
     if (!trimmed) return
+    hasUserSelectedCategoryRef.current = true
     setCategory(trimmed)
     setCustomCategoryInput('')
     setCategoryMenuOpen(false)
@@ -815,6 +893,7 @@ export function OrgTransactionModal({
                       <DropdownMenuItem
                         key={cat}
                         onSelect={() => {
+                          hasUserSelectedCategoryRef.current = true
                           setCategory(cat)
                           setCategoryMenuOpen(false)
                         }}

@@ -6,24 +6,39 @@ type StatProps = {
   totals: Totals
   currency?: string
   totalOwedToMembers?: number
+  totalAccruedSalary?: number
 }
 
-export function StatsCards({ totals, currency, totalOwedToMembers = 0 }: StatProps) {
+export function StatsCards({
+  totals,
+  currency,
+  totalOwedToMembers = 0,
+  totalAccruedSalary = 0,
+}: StatProps) {
   const netProfit = totals.totalIncome - totals.actualExpensesWithoutCapital
   const marginPct =
     totals.totalIncome > 0 ? (netProfit / totals.totalIncome) * 100 : null
-  const freeCash = totals.cashOnHand - totalOwedToMembers
+  const freeCash = totals.cashOnHand - totalOwedToMembers - totalAccruedSalary
+
+  const freeCashParts: string[] = []
+  if (totalOwedToMembers > 0 || totalAccruedSalary === 0) {
+    freeCashParts.push(`${formatCurrency(totalOwedToMembers, currency)} reimbursable`)
+  }
+  if (totalAccruedSalary > 0) {
+    freeCashParts.push(`${formatCurrency(totalAccruedSalary, currency)} salary reserve`)
+  }
+  const freeCashSubtitle = `After ${freeCashParts.join(' + ')}`
 
   const primaryItems: Array<{ label: string; value: number; subtitle?: string }> = [
     {
       label: 'Cash on Hand',
       value: totals.cashOnHand,
-      subtitle: 'Net organization cash currently available',
+      subtitle: 'Actual organization cash currently available',
     },
     {
-      label: 'Available Free Cash',
+      label: 'Reinvestable Free Cash',
       value: freeCash,
-      subtitle: `After reimbursing members (${formatCurrency(totalOwedToMembers, currency)} owed)`,
+      subtitle: freeCashSubtitle,
     },
   ]
 
@@ -32,12 +47,12 @@ export function StatsCards({ totals, currency, totalOwedToMembers = 0 }: StatPro
     {
       label: 'Operating Expenses',
       value: totals.actualExpensesWithoutCapital,
-      subtitle: 'Spending excluding member capital',
+      subtitle: 'Business spending & paid salaries',
     },
     {
-      label: 'Member Capital',
+      label: 'Partner Capital (Equity)',
       value: totals.expensesCapital,
-      subtitle: 'Out-of-pocket member contributions',
+      subtitle: 'Owner shares — excluded from reimbursements',
     },
     {
       label: 'Net Profit & Margin',

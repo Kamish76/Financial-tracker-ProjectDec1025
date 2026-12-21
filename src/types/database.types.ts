@@ -152,6 +152,7 @@ export type Database = {
           created_at: string
           updated_at: string
           is_initial: boolean
+          is_capital: boolean
           category_id: string | null
           account_id: string | null
           transfer_to_account_id: string | null
@@ -172,6 +173,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
           is_initial?: boolean
+          is_capital?: boolean
           category_id?: string | null
           account_id?: string | null
           transfer_to_account_id?: string | null
@@ -192,6 +194,7 @@ export type Database = {
           created_at?: string
           updated_at?: string
           is_initial?: boolean
+          is_capital?: boolean
           category_id?: string | null
           account_id?: string | null
           transfer_to_account_id?: string | null
@@ -589,6 +592,137 @@ export type Database = {
           },
         ]
       }
+      salary_schedules: {
+        Row: {
+          id: string
+          organization_id: string
+          member_user_id: string
+          monthly_amount: number
+          pay_day: number
+          is_active: boolean
+          last_accrued_month: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          member_user_id: string
+          monthly_amount: number
+          pay_day?: number
+          is_active?: boolean
+          last_accrued_month?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          member_user_id?: string
+          monthly_amount?: number
+          pay_day?: number
+          is_active?: boolean
+          last_accrued_month?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'salary_schedules_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'salary_schedules_member_user_id_fkey'
+            columns: ['member_user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      salary_ledger: {
+        Row: {
+          id: string
+          organization_id: string
+          entry_type: 'accrual' | 'payout'
+          recipient_user_id: string | null
+          recipient_name: string | null
+          amount: number
+          period_month: string | null
+          schedule_id: string | null
+          transaction_id: string | null
+          applies_to_accrual: boolean
+          notes: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          entry_type: 'accrual' | 'payout'
+          recipient_user_id?: string | null
+          recipient_name?: string | null
+          amount: number
+          period_month?: string | null
+          schedule_id?: string | null
+          transaction_id?: string | null
+          applies_to_accrual?: boolean
+          notes?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          entry_type?: 'accrual' | 'payout'
+          recipient_user_id?: string | null
+          recipient_name?: string | null
+          amount?: number
+          period_month?: string | null
+          schedule_id?: string | null
+          transaction_id?: string | null
+          applies_to_accrual?: boolean
+          notes?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'salary_ledger_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'salary_ledger_recipient_user_id_fkey'
+            columns: ['recipient_user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'salary_ledger_schedule_id_fkey'
+            columns: ['schedule_id']
+            isOneToOne: false
+            referencedRelation: 'salary_schedules'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'salary_ledger_transaction_id_fkey'
+            columns: ['transaction_id']
+            isOneToOne: false
+            referencedRelation: 'transactions'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -670,6 +804,29 @@ export type Database = {
           p_user_id: string
         }
         Returns: number
+      }
+      process_due_salary_accruals: {
+        Args: {
+          p_org_id?: string | null
+        }
+        Returns: {
+          accrued_count: number
+        }[]
+      }
+      record_salary_payout: {
+        Args: {
+          p_org_id: string
+          p_actor_user_id: string
+          p_funded_by_user_id: string
+          p_recipient_user_id: string | null
+          p_recipient_name: string | null
+          p_amount: number
+          p_occurred_at: string
+          p_category_id: string | null
+          p_applies_to_accrual?: boolean
+          p_notes?: string | null
+        }
+        Returns: Json
       }
     }
     Enums: {
@@ -783,3 +940,5 @@ export type WalletAccount = Tables<'wallet_accounts'>
 export type InviteCode = Tables<'invite_codes'>
 export type KeepAliveLog = Tables<'keep_alive_logs'>
 export type ReimbursementRequest = Tables<'reimbursement_requests'>
+export type SalarySchedule = Tables<'salary_schedules'>
+export type SalaryLedgerEntry = Tables<'salary_ledger'>
