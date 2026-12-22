@@ -13,6 +13,8 @@ import {
   ReceiptText,
   ListPlus,
   Landmark,
+  CalendarClock,
+  HandCoins,
 } from 'lucide-react'
 import { OrgFinanceLogoMark } from '@/components/brand-logo'
 import {
@@ -91,6 +93,18 @@ export function AppSidebar({ walletId }: { walletId?: string | null } = {}) {
                 title: 'Sub Accounts',
                 url: `/organizations/${activeWorkspaceId}/accounts`,
                 icon: Landmark,
+                exact: false,
+              },
+              {
+                title: 'Schedules',
+                url: `/organizations/${activeWorkspaceId}/schedules`,
+                icon: CalendarClock,
+                exact: false,
+              },
+              {
+                title: 'Utang',
+                url: `/organizations/${activeWorkspaceId}/utang`,
+                icon: HandCoins,
                 exact: false,
               },
             ]

@@ -1,6 +1,13 @@
 import { revalidatePath } from 'next/cache'
 
-export type OrganizationSection = 'records' | 'settings' | 'members' | 'settings/holdings' | 'accounts'
+export type OrganizationSection =
+  | 'records'
+  | 'settings'
+  | 'members'
+  | 'settings/holdings'
+  | 'accounts'
+  | 'schedules'
+  | 'utang'
 
 export function revalidateOrganizationOverview(organizationId: string) {
   revalidatePath(`/organizations/${organizationId}`)

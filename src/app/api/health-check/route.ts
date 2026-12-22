@@ -64,12 +64,13 @@ export async function GET(request: NextRequest) {
     // Initialize Supabase client with service role for admin access
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
-    // Query database to keep it active, purge expired account deletions, and accrue due monthly salaries
-    const [orgsResult, transactionsResult, purgeResult, salaryAccrualResult] = await Promise.all([
+    // Query database to keep it active, purge expired account deletions, accrue salaries, and process wallet schedules
+    const [orgsResult, transactionsResult, purgeResult, salaryAccrualResult, walletScheduleResult] = await Promise.all([
       supabase.from('organizations').select('id', { count: 'exact', head: true }),
       supabase.from('transactions').select('id', { count: 'exact', head: true }),
       supabase.rpc('process_due_account_deletions'),
       supabase.rpc('process_due_salary_accruals'),
+      supabase.rpc('process_due_wallet_schedules'),
     ]);
 
     if (orgsResult.error) {
@@ -84,11 +85,15 @@ export async function GET(request: NextRequest) {
     if (salaryAccrualResult.error) {
       console.warn('process_due_salary_accruals RPC skipped/failed:', salaryAccrualResult.error.message);
     }
+    if (walletScheduleResult.error) {
+      console.warn('process_due_wallet_schedules RPC skipped/failed:', walletScheduleResult.error.message);
+    }
 
     const organizationCount = orgsResult.count || 0;
     const transactionCount = transactionsResult.count || 0;
     const purgedAccountsCount = purgeResult.data?.[0]?.deleted_count ?? 0;
     const accruedSalariesCount = salaryAccrualResult.data?.[0]?.accrued_count ?? 0;
+    const processedWalletSchedulesCount = walletScheduleResult.data?.[0]?.processed_count ?? 0;
     const responseTime = Date.now() - startTime;
 
     // Log execution to audit table
@@ -118,6 +123,7 @@ export async function GET(request: NextRequest) {
         transactions: transactionCount,
         purgedAccounts: purgedAccountsCount,
         accruedSalaries: accruedSalariesCount,
+        processedWalletSchedules: processedWalletSchedulesCount,
         responseTimeMs: responseTime
       },
       message: 'Database keep-alive successful'
