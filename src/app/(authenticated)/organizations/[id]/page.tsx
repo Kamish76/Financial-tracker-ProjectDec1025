@@ -16,6 +16,7 @@ import {
   PeriodSummarySection,
   QuickActionsButtonsSection,
   RecentActivitySection,
+  WalletAlertsSection,
   WalletFabSection,
 } from './dashboard-sections'
 
@@ -175,6 +176,12 @@ export default async function OrganizationFinancePage({ params }: PageProps) {
             : 'Manage income, expenses, and member balances for this organization.'}
         </p>
       </div>
+
+      {isWallet && (
+        <Suspense fallback={null}>
+          <WalletAlertsSection organizationId={id} currency={organization?.currency} />
+        </Suspense>
+      )}
 
       <CustomizableDashboard organizationId={id} sections={sections} />
 
