@@ -1,6 +1,6 @@
 import { cache } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, ListPlus } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, CalendarClock, HandCoins, ListPlus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -9,6 +9,13 @@ import { getOrganizationStats } from '@/lib/finance'
 import type { ClientTransaction } from '@/lib/finance-client'
 import { formatCurrency } from '@/lib/utils'
 import { getAccountsWithBalances, getUserMirrorableWalletAccounts } from '@/lib/wallet-accounts'
+import {
+  getWalletMonthlySpendingAverage,
+  getWalletSchedulesData,
+  syncDueWalletSchedules,
+} from '@/lib/wallet-schedules'
+import { getWalletUtangList } from '@/lib/wallet-utang'
+import { computeUtangSummary } from '@/lib/wallet-schedules-utils'
 import { getOrganizationCategoriesByType } from '@/lib/categories'
 import type { AccountWithBalance } from '@/lib/wallet-types'
 import { StatsCards } from '@/components/stats-cards'
@@ -24,6 +31,8 @@ import { PaySalarySheet } from './pay-salary-sheet'
 
 const getCachedWalletAccounts = cache((orgId: string) => getAccountsWithBalances(orgId, false))
 const getCachedAllWalletAccounts = cache((orgId: string) => getAccountsWithBalances(orgId, true))
+const getCachedWalletUtang = cache((orgId: string) => getWalletUtangList(orgId))
+const getCachedWalletScheduleSync = cache((orgId: string) => syncDueWalletSchedules(orgId))
 const getCachedOrgStats = cache((orgId: string) => getOrganizationStats(orgId))
 
 const dateFormatter = new Intl.DateTimeFormat('en-US', {
@@ -87,8 +96,22 @@ export async function OverviewStatsSection({
   currency?: string
 }) {
   if (isWallet) {
-    const accounts = await getCachedWalletAccounts(organizationId)
-    return <WalletTotalBalanceCard organizationId={organizationId} accounts={accounts} currency={currency} />
+    await getCachedWalletScheduleSync(organizationId)
+    const [accounts, utangData] = await Promise.all([
+      getCachedWalletAccounts(organizationId),
+      getCachedWalletUtang(organizationId),
+    ])
+    const utangNetPosition = utangData.schemaReady
+      ? computeUtangSummary(utangData.items).netPosition
+      : 0
+    return (
+      <WalletTotalBalanceCard
+        organizationId={organizationId}
+        accounts={accounts}
+        currency={currency}
+        utangNetPosition={utangNetPosition}
+      />
+    )
   }
 
   const stats = await getCachedOrgStats(organizationId)
@@ -416,6 +439,135 @@ export async function QuickActionsButtonsSection({
           Bulk Import / Itemize Bill
         </Link>
       </Button>
+    </div>
+  )
+}
+
+export async function WalletAlertsSection({
+  organizationId,
+  currency,
+}: {
+  organizationId: string
+  currency?: string
+}) {
+  await getCachedWalletScheduleSync(organizationId)
+
+  const [schedulesData, utangData] = await Promise.all([
+    getWalletSchedulesData(organizationId),
+    getCachedWalletUtang(organizationId),
+  ])
+
+  if (!schedulesData.schemaReady && !utangData.schemaReady) {
+    return null
+  }
+
+  const pendingIncomes = schedulesData.pendingRuns.filter((r) => r.schedule_kind === 'income')
+  const pendingBills = schedulesData.pendingRuns.filter((r) => r.schedule_kind !== 'income')
+  const utangSummary = computeUtangSummary(utangData.items)
+  const hasUtang = utangSummary.openLentCount > 0 || utangSummary.openBorrowedCount > 0
+  const hasSchedules = schedulesData.schedules.some((s) => s.is_active)
+  const monthlyBaseline = hasSchedules
+    ? await getWalletMonthlySpendingAverage(organizationId, schedulesData.schedules)
+    : null
+
+  if (pendingIncomes.length === 0 && pendingBills.length === 0 && !hasUtang && !monthlyBaseline) {
+    return null
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {pendingIncomes.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/30 px-4 py-3">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="font-semibold text-foreground">
+                {pendingIncomes.length === 1
+                  ? `Did you receive ${pendingIncomes[0].schedule_title}?`
+                  : `${pendingIncomes.length} scheduled incomes awaiting confirmation`}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {pendingIncomes.length === 1 && pendingIncomes[0].expected_amount
+                  ? `Expected ${formatCurrency(pendingIncomes[0].expected_amount, currency)}. Confirm once received to add it to your balance.`
+                  : 'Confirm once received so it reflects on your total balance.'}
+              </p>
+            </div>
+          </div>
+          <Button asChild size="sm" className="shrink-0 self-start sm:self-auto">
+            <Link href={`/organizations/${organizationId}/schedules`}>
+              <CalendarClock className="h-4 w-4 mr-1.5" />
+              Confirm Received
+            </Link>
+          </Button>
+        </div>
+      )}
+
+      {pendingBills.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-3">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="font-semibold text-foreground">
+                {pendingBills.length === 1
+                  ? `1 variable bill awaiting amount confirmation (${pendingBills[0].schedule_title})`
+                  : `${pendingBills.length} variable bills awaiting amount confirmation`}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Enter the exact bill amount to record payment into your sub-account.
+              </p>
+            </div>
+          </div>
+          <Button asChild size="sm" variant="outline" className="shrink-0 self-start sm:self-auto">
+            <Link href={`/organizations/${organizationId}/schedules`}>
+              <CalendarClock className="h-4 w-4 mr-1.5" />
+              Review &amp; Pay
+            </Link>
+          </Button>
+        </div>
+      )}
+
+      {hasUtang && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border/70 bg-card px-4 py-3">
+          <div className="flex items-center gap-2.5 flex-wrap text-sm">
+            <HandCoins className="h-4 w-4 text-accent-strong shrink-0" />
+            <span className="font-medium">Utang Summary:</span>
+            {utangSummary.openLentCount > 0 && (
+              <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                Owed to you: {formatCurrency(utangSummary.totalOwedToMe, currency)} ({utangSummary.openLentCount})
+              </span>
+            )}
+            {utangSummary.openBorrowedCount > 0 && (
+              <span className="rounded-full bg-rose-100 dark:bg-rose-950/60 px-2.5 py-0.5 text-xs font-medium text-rose-700 dark:text-rose-300">
+                You owe: {formatCurrency(utangSummary.totalIOwe, currency)} ({utangSummary.openBorrowedCount})
+              </span>
+            )}
+          </div>
+          <Button asChild size="sm" variant="ghost" className="shrink-0 self-start sm:self-auto">
+            <Link href={`/organizations/${organizationId}/utang`}>Open Utang</Link>
+          </Button>
+        </div>
+      )}
+
+      {monthlyBaseline && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border/70 bg-card px-4 py-3">
+          <div className="flex items-center gap-2 flex-wrap text-sm">
+            <CalendarClock className="h-4 w-4 text-accent-strong shrink-0" />
+            <span className="font-medium">Monthly Baseline:</span>
+            <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 tabular-nums">
+              Min Earn: {formatCurrency(monthlyBaseline.minMonthlyEarn, currency)}/mo
+            </span>
+            <span className="rounded-full bg-rose-100 dark:bg-rose-950/60 px-2.5 py-0.5 text-xs font-medium text-rose-700 dark:text-rose-300 tabular-nums">
+              Min Bills: {formatCurrency(monthlyBaseline.minMonthlySpend, currency)}/mo
+            </span>
+            <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground tabular-nums">
+              Avg Spend: {formatCurrency(monthlyBaseline.avgMonthlySpend, currency)}/mo
+            </span>
+          </div>
+          <Button asChild size="sm" variant="ghost" className="shrink-0 self-start sm:self-auto">
+            <Link href={`/organizations/${organizationId}/schedules`}>Schedules</Link>
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

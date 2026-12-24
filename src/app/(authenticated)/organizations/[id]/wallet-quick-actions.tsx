@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, ScrollText, Settings, Tag, Wallet } from 'lucide-react'
+import { ArrowLeftRight, CalendarClock, HandCoins, ScrollText, Settings, Tag, Wallet } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -25,7 +25,7 @@ export function WalletQuickActions({
             <div className="space-y-1">
               <CardTitle>Quick Actions</CardTitle>
               <CardDescription>
-                Jump directly to your sub accounts, transaction history, categories, or wallet settings.
+                Jump directly to your sub accounts, scheduled income &amp; bills, utang tracker, history, or settings.
               </CardDescription>
             </div>
             <div className="rounded-full bg-accent-strong text-white p-2">
@@ -38,6 +38,18 @@ export function WalletQuickActions({
             <Link href={`/organizations/${organizationId}/accounts`}>
               <Wallet className="h-4 w-4 mr-2" />
               Manage Sub Accounts
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="w-full sm:w-auto">
+            <Link href={`/organizations/${organizationId}/schedules`}>
+              <CalendarClock className="h-4 w-4 mr-2" />
+              Scheduled Income &amp; Bills
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="w-full sm:w-auto">
+            <Link href={`/organizations/${organizationId}/utang`}>
+              <HandCoins className="h-4 w-4 mr-2" />
+              Utang Tracker
             </Link>
           </Button>
           <Button asChild variant="outline" className="w-full sm:w-auto">

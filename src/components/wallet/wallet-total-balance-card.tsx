@@ -12,10 +12,18 @@ type Props = {
   organizationId: string
   accounts: AccountWithBalance[]
   currency?: string
+  utangNetPosition?: number
 }
 
-export function WalletTotalBalanceCard({ organizationId, accounts, currency }: Props) {
-  const totalBalance = accounts.reduce((sum, acc) => sum + acc.current_balance, 0)
+export function WalletTotalBalanceCard({
+  organizationId,
+  accounts,
+  currency,
+  utangNetPosition = 0,
+}: Props) {
+  const accountsBalance = accounts.reduce((sum, acc) => sum + acc.current_balance, 0)
+  const hasUtang = Math.abs(utangNetPosition) >= 0.01
+  const totalBalance = Math.round((accountsBalance + utangNetPosition) * 100) / 100
 
   return (
     <Card className="relative overflow-hidden border-emerald-500/20 bg-gradient-to-br from-emerald-500/10 via-background to-background shadow-md transition-all hover:shadow-lg">
@@ -31,7 +39,7 @@ export function WalletTotalBalanceCard({ organizationId, accounts, currency }: P
                 Personal Wallet
               </CardDescription>
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Current Total Balance
+                {hasUtang ? 'Current Total Balance (incl. Utang)' : 'Current Total Balance'}
               </CardTitle>
             </div>
           </div>
@@ -45,14 +53,43 @@ export function WalletTotalBalanceCard({ organizationId, accounts, currency }: P
       </CardHeader>
       <CardContent className="pt-0">
         <div className="flex flex-col gap-4">
-          <div className="flex items-baseline justify-between flex-wrap gap-2">
-            <span
-              className={`text-4xl font-extrabold tracking-tight tabular-nums ${
-                totalBalance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'
-              }`}
-            >
-              {formatCurrency(totalBalance, currency)}
-            </span>
+          <div className="flex items-baseline justify-between flex-wrap gap-3">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <span
+                className={`text-4xl font-extrabold tracking-tight tabular-nums ${
+                  totalBalance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'
+                }`}
+              >
+                {formatCurrency(totalBalance, currency)}
+              </span>
+              {hasUtang && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/70 px-2.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                    Without Utang:{' '}
+                    <strong
+                      className={
+                        accountsBalance < 0
+                          ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                          : 'text-foreground font-semibold'
+                      }
+                    >
+                      {formatCurrency(accountsBalance, currency)}
+                    </strong>
+                  </span>
+                  <Link
+                    href={`/organizations/${organizationId}/utang`}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums transition-colors hover:opacity-85 ${
+                      utangNetPosition > 0
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
+                    Utang: {utangNetPosition > 0 ? '+' : ''}
+                    {formatCurrency(utangNetPosition, currency)}
+                  </Link>
+                </div>
+              )}
+            </div>
             <Link
               href={`/organizations/${organizationId}/accounts`}
               className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-600 dark:text-emerald-400 hover:underline transition-colors"
