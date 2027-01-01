@@ -723,6 +723,375 @@ export type Database = {
           },
         ]
       }
+      wallet_schedules: {
+        Row: {
+          id: string
+          organization_id: string
+          user_id: string
+          kind: 'income' | 'bill'
+          bill_mode: 'fixed_auto' | 'variable_prompt'
+          title: string
+          amount: number | null
+          account_id: string | null
+          category_id: string | null
+          category: string | null
+          notes: string | null
+          frequency: 'weekly' | 'biweekly' | 'semi_monthly' | 'monthly' | 'yearly'
+          day_of_month: number | null
+          second_day_of_month: number | null
+          month_of_year: number | null
+          next_due_date: string
+          is_active: boolean
+          last_processed_date: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          user_id: string
+          kind: 'income' | 'bill'
+          bill_mode?: 'fixed_auto' | 'variable_prompt'
+          title: string
+          amount?: number | null
+          account_id?: string | null
+          category_id?: string | null
+          category?: string | null
+          notes?: string | null
+          frequency: 'weekly' | 'biweekly' | 'semi_monthly' | 'monthly' | 'yearly'
+          day_of_month?: number | null
+          second_day_of_month?: number | null
+          month_of_year?: number | null
+          next_due_date: string
+          is_active?: boolean
+          last_processed_date?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          user_id?: string
+          kind?: 'income' | 'bill'
+          bill_mode?: 'fixed_auto' | 'variable_prompt'
+          title?: string
+          amount?: number | null
+          account_id?: string | null
+          category_id?: string | null
+          category?: string | null
+          notes?: string | null
+          frequency?: 'weekly' | 'biweekly' | 'semi_monthly' | 'monthly' | 'yearly'
+          day_of_month?: number | null
+          second_day_of_month?: number | null
+          month_of_year?: number | null
+          next_due_date?: string
+          is_active?: boolean
+          last_processed_date?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wallet_schedules_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_schedules_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'wallet_accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_schedules_category_id_fkey'
+            columns: ['category_id']
+            isOneToOne: false
+            referencedRelation: 'transaction_categories'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      wallet_schedule_runs: {
+        Row: {
+          id: string
+          schedule_id: string
+          organization_id: string
+          due_date: string
+          status: 'posted' | 'pending_confirmation' | 'skipped'
+          expected_amount: number | null
+          posted_amount: number | null
+          transaction_id: string | null
+          processed_at: string
+        }
+        Insert: {
+          id?: string
+          schedule_id: string
+          organization_id: string
+          due_date: string
+          status: 'posted' | 'pending_confirmation' | 'skipped'
+          expected_amount?: number | null
+          posted_amount?: number | null
+          transaction_id?: string | null
+          processed_at?: string
+        }
+        Update: {
+          id?: string
+          schedule_id?: string
+          organization_id?: string
+          due_date?: string
+          status?: 'posted' | 'pending_confirmation' | 'skipped'
+          expected_amount?: number | null
+          posted_amount?: number | null
+          transaction_id?: string | null
+          processed_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wallet_schedule_runs_schedule_id_fkey'
+            columns: ['schedule_id']
+            isOneToOne: false
+            referencedRelation: 'wallet_schedules'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_schedule_runs_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_schedule_runs_transaction_id_fkey'
+            columns: ['transaction_id']
+            isOneToOne: false
+            referencedRelation: 'transactions'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      wallet_utang: {
+        Row: {
+          id: string
+          organization_id: string
+          user_id: string
+          direction: 'lent' | 'borrowed'
+          person_name: string
+          principal_amount: number
+          paid_amount: number
+          status: 'open' | 'partial' | 'settled'
+          occurred_date: string
+          due_date: string | null
+          account_id: string | null
+          initial_transaction_id: string | null
+          notes: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          user_id: string
+          direction: 'lent' | 'borrowed'
+          person_name: string
+          principal_amount: number
+          paid_amount?: number
+          status?: 'open' | 'partial' | 'settled'
+          occurred_date?: string
+          due_date?: string | null
+          account_id?: string | null
+          initial_transaction_id?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          user_id?: string
+          direction?: 'lent' | 'borrowed'
+          person_name?: string
+          principal_amount?: number
+          paid_amount?: number
+          status?: 'open' | 'partial' | 'settled'
+          occurred_date?: string
+          due_date?: string | null
+          account_id?: string | null
+          initial_transaction_id?: string | null
+          notes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wallet_utang_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_utang_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'wallet_accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_utang_initial_transaction_id_fkey'
+            columns: ['initial_transaction_id']
+            isOneToOne: false
+            referencedRelation: 'transactions'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      wallet_utang_payments: {
+        Row: {
+          id: string
+          utang_id: string
+          organization_id: string
+          amount: number
+          paid_at: string
+          account_id: string | null
+          transaction_id: string | null
+          notes: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          utang_id: string
+          organization_id: string
+          amount: number
+          paid_at?: string
+          account_id?: string | null
+          transaction_id?: string | null
+          notes?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          utang_id?: string
+          organization_id?: string
+          amount?: number
+          paid_at?: string
+          account_id?: string | null
+          transaction_id?: string | null
+          notes?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wallet_utang_payments_utang_id_fkey'
+            columns: ['utang_id']
+            isOneToOne: false
+            referencedRelation: 'wallet_utang'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_utang_payments_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_utang_payments_account_id_fkey'
+            columns: ['account_id']
+            isOneToOne: false
+            referencedRelation: 'wallet_accounts'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_utang_payments_transaction_id_fkey'
+            columns: ['transaction_id']
+            isOneToOne: false
+            referencedRelation: 'transactions'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      wallet_notifications: {
+        Row: {
+          id: string
+          organization_id: string
+          user_id: string
+          type:
+            | 'income_received'
+            | 'income_due_prompt'
+            | 'bill_auto_paid'
+            | 'bill_due_prompt'
+            | 'utang_overdue'
+          title: string
+          body: string
+          action_url: string | null
+          schedule_run_id: string | null
+          utang_id: string | null
+          is_read: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          user_id: string
+          type:
+            | 'income_received'
+            | 'income_due_prompt'
+            | 'bill_auto_paid'
+            | 'bill_due_prompt'
+            | 'utang_overdue'
+          title: string
+          body: string
+          action_url?: string | null
+          schedule_run_id?: string | null
+          utang_id?: string | null
+          is_read?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          user_id?: string
+          type?:
+            | 'income_received'
+            | 'income_due_prompt'
+            | 'bill_auto_paid'
+            | 'bill_due_prompt'
+            | 'utang_overdue'
+          title?: string
+          body?: string
+          action_url?: string | null
+          schedule_run_id?: string | null
+          utang_id?: string | null
+          is_read?: boolean
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'wallet_notifications_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_notifications_schedule_run_id_fkey'
+            columns: ['schedule_run_id']
+            isOneToOne: false
+            referencedRelation: 'wallet_schedule_runs'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'wallet_notifications_utang_id_fkey'
+            columns: ['utang_id']
+            isOneToOne: false
+            referencedRelation: 'wallet_utang'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -827,6 +1196,71 @@ export type Database = {
           p_notes?: string | null
         }
         Returns: Json
+      }
+      compute_next_schedule_date: {
+        Args: {
+          p_current: string
+          p_frequency: string
+          p_day_of_month?: number | null
+          p_second_day_of_month?: number | null
+          p_month_of_year?: number | null
+        }
+        Returns: string
+      }
+      process_due_wallet_schedules: {
+        Args: {
+          p_org_id?: string | null
+        }
+        Returns: {
+          processed_count: number
+        }[]
+      }
+      confirm_variable_bill_run: {
+        Args: {
+          p_org_id: string
+          p_run_id: string
+          p_user_id: string
+          p_actual_amount: number
+          p_account_id: string
+          p_notes?: string | null
+        }
+        Returns: {
+          transaction_id: string
+        }[]
+      }
+      create_wallet_utang: {
+        Args: {
+          p_org_id: string
+          p_user_id: string
+          p_direction: string
+          p_person_name: string
+          p_amount: number
+          p_occurred_date: string
+          p_due_date?: string | null
+          p_sync_to_wallet?: boolean
+          p_account_id?: string | null
+          p_notes?: string | null
+        }
+        Returns: {
+          utang_id: string
+          transaction_id: string | null
+        }[]
+      }
+      record_utang_payment: {
+        Args: {
+          p_org_id: string
+          p_utang_id: string
+          p_user_id: string
+          p_amount: number
+          p_sync_to_wallet?: boolean
+          p_account_id?: string | null
+          p_notes?: string | null
+        }
+        Returns: {
+          payment_id: string
+          transaction_id: string | null
+          new_status: string
+        }[]
       }
     }
     Enums: {
@@ -942,3 +1376,8 @@ export type KeepAliveLog = Tables<'keep_alive_logs'>
 export type ReimbursementRequest = Tables<'reimbursement_requests'>
 export type SalarySchedule = Tables<'salary_schedules'>
 export type SalaryLedgerEntry = Tables<'salary_ledger'>
+export type WalletScheduleRow = Tables<'wallet_schedules'>
+export type WalletScheduleRunRow = Tables<'wallet_schedule_runs'>
+export type WalletUtangRow = Tables<'wallet_utang'>
+export type WalletUtangPaymentRow = Tables<'wallet_utang_payments'>
+export type WalletNotificationRow = Tables<'wallet_notifications'>

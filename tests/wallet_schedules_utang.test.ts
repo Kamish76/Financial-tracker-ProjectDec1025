@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as guards from '@/lib/auth/guards'
 import * as revalidation from '@/lib/revalidation'
@@ -407,5 +409,69 @@ describe('Wallet Schedules & Utang Server Action Guards', () => {
     })
     expect(page2.entries).toHaveLength(1)
     expect(page2.hasMore).toBe(false)
+  })
+})
+
+describe('Migration 028 mobile authenticated RPC security contract', () => {
+  const migrationPath = resolve(
+    process.cwd(),
+    'supabase/migrations/028_mobile_wallet_rpc_access.sql'
+  )
+  const sql = readFileSync(migrationPath, 'utf8')
+
+  it('redefines all 4 wallet RPCs with authenticated org-role guards and service_role compatibility', () => {
+    const expectedFunctions = [
+      'CREATE OR REPLACE FUNCTION public.process_due_wallet_schedules',
+      'CREATE OR REPLACE FUNCTION public.confirm_variable_bill_run',
+      'CREATE OR REPLACE FUNCTION public.create_wallet_utang',
+      'CREATE OR REPLACE FUNCTION public.record_utang_payment',
+    ]
+
+    for (const fnHeader of expectedFunctions) {
+      expect(sql).toContain(fnHeader)
+    }
+
+    // All 4 RPCs enforce auth.uid() IS NOT NULL guard checking owner_id OR fn_has_org_role
+    const authGuardMatches = sql.match(/IF auth\.uid\(\) IS NOT NULL THEN/g) ?? []
+    expect(authGuardMatches.length).toBe(4)
+
+    const orgRoleGuardMatches =
+      sql.match(
+        /EXISTS \(SELECT 1 FROM public\.organizations WHERE id = p_org_id AND owner_id = auth\.uid\(\)\)[\s\S]*?OR public\.fn_has_org_role\(p_org_id, ARRAY\['owner', 'admin'\]\)/g
+      ) ?? []
+    expect(orgRoleGuardMatches.length).toBe(4)
+
+    // process_due_wallet_schedules blocks authenticated callers from passing NULL p_org_id
+    expect(sql).toContain(
+      "IF p_org_id IS NULL THEN\n      RAISE EXCEPTION 'Organization ID is required for authenticated schedule processing.';"
+    )
+  })
+
+  it('binds v_actor_id := COALESCE(auth.uid(), p_user_id) in user-scoped RPCs to block spoofing', () => {
+    const actorBindMatches = sql.match(/v_actor_id UUID := COALESCE\(auth\.uid\(\), p_user_id\);/g) ?? []
+    expect(actorBindMatches.length).toBe(3)
+    expect(sql).not.toMatch(/VALUES\s*\([\s\S]{0,250}p_user_id/)
+  })
+
+  it('revokes PUBLIC/anon and grants EXECUTE to authenticated and service_role on all 4 RPCs', () => {
+    const signatures = [
+      'public.process_due_wallet_schedules(UUID)',
+      'public.confirm_variable_bill_run(UUID, UUID, UUID, NUMERIC, UUID, TEXT)',
+      'public.create_wallet_utang(UUID, UUID, TEXT, TEXT, NUMERIC, DATE, DATE, BOOLEAN, UUID, TEXT)',
+      'public.record_utang_payment(UUID, UUID, UUID, NUMERIC, BOOLEAN, UUID, TEXT)',
+    ]
+
+    for (const sig of signatures) {
+      expect(sql).toContain(`REVOKE ALL ON FUNCTION ${sig} FROM PUBLIC, anon;`)
+      expect(sql).toContain(`GRANT EXECUTE ON FUNCTION ${sig} TO authenticated, service_role;`)
+    }
+  })
+
+  it('adds wallet_notifications DELETE RLS policy, keeps INSERT revoked, and syncs schedule run amounts via trigger', () => {
+    expect(sql).toContain('CREATE POLICY "Users can delete own wallet notifications" ON public.wallet_notifications')
+    expect(sql).toContain('REVOKE INSERT ON TABLE public.wallet_notifications FROM PUBLIC, anon, authenticated;')
+    expect(sql).toContain('CREATE TRIGGER trg_sync_wallet_schedule_run_amount')
+    expect(sql).toContain('AFTER UPDATE OF amount ON public.transactions')
+    expect(sql).toContain('UPDATE public.wallet_schedule_runs\n    SET posted_amount = NEW.amount')
   })
 })
